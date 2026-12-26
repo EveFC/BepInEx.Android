@@ -1,0 +1,22 @@
+<Project>
+    <ItemGroup>
+        <PackageReference Remove="MonoMod.RuntimeDetour;MonoMod.Utils" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)MonoMod/src/MonoMod.RuntimeDetour/MonoMod.RuntimeDetour.csproj" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)MonoMod/src/MonoMod.Utils/MonoMod.Utils.csproj" />
+
+        <!-- Use the same host toolchain as MonoMod.Core for the ARM64 bridge. -->
+        <PackageReference Include="Vezel.Zig.Toolsets.$(NETCoreSdkPortableRuntimeIdentifier.Replace('-musl', ''))"
+                          Version="0.14.1.1" PrivateAssets="all" IncludeAssets="build" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <Arm64Compiler>&quot;$(ZigExePath)&quot;</Arm64Compiler>
+        <NativeBuildOutputDir>$(IntermediateOutputPath)native</NativeBuildOutputDir>
+        <Arm64LinuxBuildDir>$(NativeBuildOutputDir)/arm64/linux</Arm64LinuxBuildDir>
+        <Arm64LinuxLibraryPath>$(Arm64LinuxBuildDir)/$(Arm64LinuxLibraryName)</Arm64LinuxLibraryPath>
+    </PropertyGroup>
+
+    <Target Name="CheckArm64Bridge" AfterTargets="BuildNativeHelpers">
+        <Error Condition="!Exists('$(Arm64LinuxLibraryPath)')" Text="HarmonySupport requires the ARM64 return buffer bridge." />
+    </Target>
+</Project>

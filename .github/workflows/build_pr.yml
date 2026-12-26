@@ -11,9 +11,13 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             -   uses: actions/checkout@v2.3.5
+                with:
+                    submodules: recursive
             -   uses: actions/setup-dotnet@v4
                 with:
-                    dotnet-version: "8.0.x"
+                    dotnet-version: |
+                        8.0.x
+                        10.0.x
             -   name: Build
                 run: |
                     ./build.sh --target Publish

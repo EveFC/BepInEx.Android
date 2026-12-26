@@ -5,11 +5,11 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\BepInEx.Core\BepInEx.Core.csproj"/>
+        <ProjectReference Include="$(MonoModSourceDir)/MonoMod.RuntimeDetour/MonoMod.RuntimeDetour.csproj"/>
+        <ProjectReference Include="$(MonoModSourceDir)/MonoMod.Utils/MonoMod.Utils.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All"/>
         <PackageReference Include="HarmonyX" Version="2.10.2" />
-        <PackageReference Include="MonoMod.RuntimeDetour" Version="25.3.4-star"/>
-        <PackageReference Include="MonoMod.Utils" Version="25.0.12-star"/>
     </ItemGroup>
 </Project>

@@ -14,11 +14,18 @@ This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environ
 
 ## Building
 
+Install the .NET 10 SDK and run these commands from the repository root.
+The recursive checkout includes MonoMod's nested `iced` dependency.
+
 ```bash
-cd BepInEx.Android
+git submodule update --init --recursive
 dotnet build BepInEx.sln -c Release_Unity
 # Output: bin/Unity.IL2CPP/
 ```
+
+The build compiles the pinned Android forks of [Il2CppInterop](extern/Il2CppInterop)
+and [MonoMod](extern/MonoMod) from source. NuGet restores the Zig toolchain
+for the ARM64 native helpers along with the other build dependencies.
 
 ## Platform support
 

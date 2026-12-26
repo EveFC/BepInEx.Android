@@ -14,6 +14,10 @@
         <RepositoryType>git</RepositoryType>
         <Copyright>Copyright © 2022 BepInEx Team</Copyright>
         <BuildDir>$(SolutionDir)bin</BuildDir>
+        <!-- Preserve Release for project references outside BepInEx.sln. -->
+        <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+        <MonoModSourceDir>$(MSBuildThisFileDirectory)extern/MonoMod/src</MonoModSourceDir>
+        <Il2CppInteropSourceDir>$(MSBuildThisFileDirectory)extern/Il2CppInterop</Il2CppInteropSourceDir>
         <PackageOutputPath>$(BuildDir)/NuGet</PackageOutputPath>
         <PackageIcon>logo.png</PackageIcon>
     </PropertyGroup>
