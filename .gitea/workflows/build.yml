@@ -16,7 +16,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       # Il2CppInterop invokes zig directly to embed its ARM64 bridge.
       - uses: mlugg/setup-zig@v2
@@ -25,7 +25,11 @@ jobs:
 
       - name: Build the Unity solution
         shell: pwsh
-        run: dotnet build BepInEx.sln -c Release_Unity
+        run: |
+          $sdk = dotnet --version
+          Write-Host "Active .NET SDK $sdk"
+          if ($sdk -notlike '10.0.*') { throw 'The Android build requires the .NET 10 SDK.' }
+          dotnet build BepInEx.sln -c Release_Unity
 
       - name: Pack and verify the Android runtime
         shell: pwsh
