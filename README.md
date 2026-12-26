@@ -14,15 +14,16 @@ This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environ
 
 ## Building
 
-Install the .NET 10 SDK and run these commands from the repository root.
+Install the .NET 10 SDK and PowerShell 7, and put Zig 0.14.1 on `PATH`.
+Run these commands from the repository root to reproduce the Gitea build.
 The recursive checkout includes MonoMod's nested `iced` dependency.
 
 ```bash
 git submodule update --init --recursive
 dotnet build BepInEx.sln -c Release_Unity
 # Output: bin/Unity.IL2CPP/
-# To package the runtime with PowerShell
 pwsh -File ./pack-android.ps1
+pwsh -File ./build/android/verify-package.ps1
 # Output: bin/BepInEx.Android.zip
 ```
 
@@ -30,8 +31,9 @@ The build compiles [Il2CppInterop](extern/Il2CppInterop), [MonoMod](extern/MonoM
 and [Cpp2IL](extern/Cpp2IL) from pinned source revisions. Il2CppInterop
 combines the Android changes with the BepInEx upstream updates. MonoMod
 uses the Android fork at `9da670d6`. Cpp2IL comes directly from
-SamboyCoding's development branch. NuGet restores the Zig toolchain
-for the ARM64 native helpers along with the other build dependencies.
+SamboyCoding's development branch. MonoMod restores Zig through NuGet.
+Il2CppInterop runs `zig` directly. The package check verifies the required
+runtime files and both embedded ARM64 helpers.
 
 ### Android launcher libraries
 

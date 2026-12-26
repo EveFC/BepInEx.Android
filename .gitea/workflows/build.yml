@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+    branches: [master, v5-lts]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      # Il2CppInterop invokes zig directly to embed its ARM64 bridge.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Build the Unity solution
+        shell: pwsh
+        run: dotnet build BepInEx.sln -c Release_Unity
+
+      - name: Pack and verify the Android runtime
+        shell: pwsh
+        run: |
+          ./pack-android.ps1
+          ./build/android/verify-package.ps1
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BepInEx.Android-${{ github.run_number }}
+          path: bin/BepInEx.Android.zip
+          if-no-files-found: error
