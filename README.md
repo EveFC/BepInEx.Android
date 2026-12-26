@@ -33,6 +33,32 @@ uses the Android fork at `9da670d6`. Cpp2IL comes directly from
 SamboyCoding's development branch. NuGet restores the Zig toolchain
 for the ARM64 native helpers along with the other build dependencies.
 
+### Android launcher libraries
+
+The launcher supplies Dobby and OpenSSL separately from the managed
+`BepInEx.Android.zip`. To rebuild these dependencies for both 4 KiB and
+16 KiB ARM64 Android devices, use Git Bash with the Android NDK, CMake,
+Ninja, Python 3 and Strawberry Perl (`gmake` on PATH). For example, with
+the NDK installed on drive E, run
+
+```bash
+export ANDROID_NDK_ROOT=/e/Android/Sdk/ndk/29.0.14206865
+bash build/android/build-native.sh
+```
+
+The script fetches pinned sources for Dobby and OpenSSL, targets API 28,
+and checks the load segments and RELRO boundaries of the stripped libraries.
+Copy `libdobby.so`, `libcrypto.so` and `libssl.so` together from
+`bin/android-native/arm64-v8a/` to the launcher's
+`app/src/main/jniLibs/arm64-v8a/` before rebuilding the APK. Keep the
+corresponding [Dobby](https://github.com/jmpews/Dobby/blob/b0176de574104726bb68dff3b77ee666300fc338/LICENSE)
+and [OpenSSL](https://github.com/openssl/openssl/blob/openssl-3.5.10/LICENSE.txt)
+license files with redistributed builds.
+
+Game-provided Unity libraries may still require Android's page-size
+compatibility mode. Il2CppInterop resolves exports through the native
+library handle even if Android maps `libil2cpp.so` anonymously.
+
 ## Platform support
 
 |              | Windows | macOS | Linux | Android |
