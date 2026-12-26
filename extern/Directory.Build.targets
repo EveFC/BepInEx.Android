@@ -1,0 +1,6 @@
+<Project>
+    <!-- Only build the referenced assemblies from Cpp2IL, not the upstream NuGet packages. -->
+    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Cpp2IL.Core' Or '$(MSBuildProjectName)' == 'LibCpp2IL' Or '$(MSBuildProjectName)' == 'WasmDisassembler' Or '$(MSBuildProjectName)' == 'StableNameDotNet'">
+        <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    </PropertyGroup>
+</Project>

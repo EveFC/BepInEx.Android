@@ -1,0 +1,6 @@
+<Project>
+    <!-- Keep the parent project's package and version settings out of Cpp2IL. -->
+    <PropertyGroup>
+        <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+    </PropertyGroup>
+</Project>

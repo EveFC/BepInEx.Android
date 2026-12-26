@@ -10,7 +10,7 @@
 
     <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Il2CppInterop.'))">
         <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
-        <VersionSuffix>ci.star.12</VersionSuffix>
+        <VersionSuffix>android</VersionSuffix>
     </PropertyGroup>
 
     <!-- HarmonySupport has its own Directory.Build.targets. Replace its package

@@ -209,10 +209,9 @@ internal static partial class Il2CppInteropManager
         GenerateInteropAssemblies();
         var interopLogger = LoggerFactory.CreateLogger("Il2CppInterop");
 
-        var unityVersion = UnityInfo.Version;
         Il2CppInteropRuntime.Create(new RuntimeConfiguration
                             {
-                                UnityVersion = new Version(unityVersion.Major, unityVersion.Minor, unityVersion.Build),
+                                UnityVersion = UnityInfo.Version,
                                 DetourProvider = new NativeDetourProvider()
                             })
                             .AddLogger(interopLogger)

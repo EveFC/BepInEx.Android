@@ -21,10 +21,16 @@ The recursive checkout includes MonoMod's nested `iced` dependency.
 git submodule update --init --recursive
 dotnet build BepInEx.sln -c Release_Unity
 # Output: bin/Unity.IL2CPP/
+# To package the runtime with PowerShell
+pwsh -File ./pack-android.ps1
+# Output: bin/BepInEx.Android.zip
 ```
 
-The build compiles the pinned Android forks of [Il2CppInterop](extern/Il2CppInterop)
-and [MonoMod](extern/MonoMod) from source. NuGet restores the Zig toolchain
+The build compiles [Il2CppInterop](extern/Il2CppInterop), [MonoMod](extern/MonoMod),
+and [Cpp2IL](extern/Cpp2IL) from pinned source revisions. Il2CppInterop
+combines the Android changes with the BepInEx upstream updates. MonoMod
+uses the Android fork at `9da670d6`. Cpp2IL comes directly from
+SamboyCoding's development branch. NuGet restores the Zig toolchain
 for the ARM64 native helpers along with the other build dependencies.
 
 ## Platform support

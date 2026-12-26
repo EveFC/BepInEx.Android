@@ -4,3 +4,6 @@
 [submodule "extern/MonoMod"]
 	path = extern/MonoMod
 	url = https://github.com/All-Of-Us-Mods/MonoMod.git
+[submodule "extern/Cpp2IL"]
+	path = extern/Cpp2IL
+	url = https://github.com/SamboyCoding/Cpp2IL.git

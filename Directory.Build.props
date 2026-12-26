@@ -18,6 +18,7 @@
         <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
         <MonoModSourceDir>$(MSBuildThisFileDirectory)extern/MonoMod/src</MonoModSourceDir>
         <Il2CppInteropSourceDir>$(MSBuildThisFileDirectory)extern/Il2CppInterop</Il2CppInteropSourceDir>
+        <Cpp2ILSourceDir>$(MSBuildThisFileDirectory)extern/Cpp2IL</Cpp2ILSourceDir>
         <PackageOutputPath>$(BuildDir)/NuGet</PackageOutputPath>
         <PackageIcon>logo.png</PackageIcon>
     </PropertyGroup>
