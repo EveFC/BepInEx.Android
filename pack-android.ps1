@@ -3,8 +3,8 @@
     Builds the BepInEx IL2CPP runtime and packs the Android distribution
     (config/, core/, plugins/) into bin\BepInEx.Android.zip.
 .DESCRIPTION
-    The archive is written with forward-slash entry names and contains no
-    test plugins or build byproducts. Copy the resulting zip over the
+    The archive uses forward-slash entry names and includes an empty
+    plugins directory. Copy the resulting zip over the
     launcher's app\src\main\assets\BepInEx.Android.zip.
 #>
 [CmdletBinding()]
