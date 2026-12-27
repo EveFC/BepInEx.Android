@@ -14,8 +14,12 @@ This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environ
 
 ## Building
 
+GitHub Actions and Gitea Actions upload `bin/BepInEx.Android.zip` as the
+`BepInEx.Android-<run number>` artifact. On GitHub, you can also start a
+build from **Actions → Build → Run workflow**.
+
 Install the .NET 10 SDK and PowerShell 7, and put Zig 0.14.1 on `PATH`.
-Run these commands from the repository root to reproduce the Gitea build.
+Run these commands from the repository root to reproduce the CI build.
 The recursive checkout includes MonoMod's nested `iced` dependency.
 
 ```bash
