@@ -2,8 +2,15 @@ name: Build
 
 on:
   push:
+    branches: ['**']
+    # prerelease.yml calls this same build for v* tags.
+    tags-ignore: ['v*']
   workflow_dispatch:
   workflow_call:
+    outputs:
+      interop_sha:
+        description: Il2CppInterop commit included in a versioned build
+        value: ${{ jobs.build.outputs.interop_sha }}
 
 permissions:
   contents: read
@@ -11,11 +18,24 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      interop_sha: ${{ steps.version.outputs.interop_sha }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
           persist-credentials: false
+
+      - name: Record the Il2CppInterop revision for version tags
+        id: version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version_tag='^v([0-9]+\.[0-9]+\.[0-9]+)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
+          if [[ $GITHUB_REF_NAME =~ $version_tag ]]; then
+            interop_sha=$(git rev-parse HEAD:extern/Il2CppInterop)
+            echo "interop_sha=$interop_sha" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-dotnet@v5
         with:

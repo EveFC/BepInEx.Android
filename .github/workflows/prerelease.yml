@@ -1,0 +1,35 @@
+name: Prerelease
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.deleted == false
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    if: github.server_url == 'https://github.com' && needs.build.outputs.interop_sha != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: BepInEx.Android-${{ github.run_number }}
+
+      - name: Publish the verified Android runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INTEROP_SHA: ${{ needs.build.outputs.interop_sha }}
+        run: |
+          sha256sum BepInEx.Android.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" BepInEx.Android.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "BepInEx.Android $GITHUB_REF_NAME" --generate-notes \
+            --notes "Built from $GITHUB_SHA with Il2CppInterop $INTEROP_SHA."
