@@ -5,14 +5,32 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      interop_sha: ${{ steps.version.outputs.interop_sha }}
+      standalone: ${{ steps.version.outputs.standalone }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
           persist-credentials: false
+
+      - name: Check the release inputs
+        id: version
+        shell: pwsh
+        run: |
+          $standalone = Test-Path -LiteralPath build/android/standalone/build_release.py
+          "standalone=$($standalone.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+          if ($env:GITHUB_REF -cmatch '^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+            $interop = git rev-parse HEAD:extern/Il2CppInterop
+            "interop_sha=$interop" >> $env:GITHUB_OUTPUT
+          }
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -42,3 +60,115 @@ jobs:
           name: BepInEx.Android-${{ github.run_number }}
           path: bin/BepInEx.Android.zip
           if-no-files-found: error
+
+  standalone:
+    needs: build
+    if: needs.build.outputs.standalone == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '29.0.14206865'
+      BUILD_TOOLS: '35.0.1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: BepInEx.Android-${{ github.run_number }}
+          path: bin
+
+      - name: Install native build dependencies
+        shell: bash
+        run: |
+          apt=(apt-get)
+          if (( EUID != 0 )); then apt=(sudo apt-get); fi
+          "${apt[@]}" update
+          "${apt[@]}" install -y --no-install-recommends build-essential cmake ninja-build perl libicu-dev unzip
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install the standalone toolchain
+        run: |
+          sdkmanager "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;$BUILD_TOOLS"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build the ARM64 launcher and portable generator
+        run: |
+          bash build/android/build-native.sh
+          python build/android/standalone/build_release.py --sdk "$ANDROID_HOME" \
+            --ndk "$ANDROID_NDK_ROOT" --build-tools "$BUILD_TOOLS"
+
+      - name: Test standalone release archives
+        run: |
+          python build/android/standalone/test_standalone.py
+          python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME" --build-tools "$BUILD_TOOLS"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BepInEx.Android.Standalone-${{ github.run_number }}
+          path: |
+            bin/BepInEx.Android.Tools.zip
+            bin/BepInEx.Android.Launcher-arm64.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [build, standalone]
+    if: >-
+      always() && !cancelled() && github.event_name == 'push' && !github.event.deleted &&
+      needs.build.result == 'success' && needs.build.outputs.interop_sha != '' &&
+      (needs.standalone.result == 'success' ||
+       (needs.build.outputs.standalone == 'false' && needs.standalone.result == 'skipped'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the publisher from the pinned Il2CppInterop revision
+        uses: actions/checkout@v6
+        with:
+          repository: BepInEx/Il2CppInterop
+          ref: ${{ needs.build.outputs.interop_sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: BepInEx.Android-${{ github.run_number }}
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        if: needs.build.outputs.standalone == 'true'
+        with:
+          name: BepInEx.Android.Standalone-${{ github.run_number }}
+          path: dist
+
+      - name: Publish the verified Android packages
+        working-directory: dist
+        shell: bash
+        env:
+          GITEA_TOKEN: ${{ github.token }}
+          INTEROP_SHA: ${{ needs.build.outputs.interop_sha }}
+          STANDALONE: ${{ needs.build.outputs.standalone }}
+        run: |
+          assets=(BepInEx.Android.zip)
+          notes="Built from $GITHUB_SHA with Il2CppInterop $INTEROP_SHA."
+          if [[ $STANDALONE == true ]]; then
+            assets+=(BepInEx.Android.Launcher-arm64.zip BepInEx.Android.Tools.zip)
+            notes+=" For standalone ARM64 APKs, download all three matching ZIPs and extract only BepInEx.Android.Tools.zip. See its README for usage."
+          fi
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          bash ../.github/scripts/publish-gitea.sh "BepInEx.Android $GITHUB_REF_NAME" \
+            "$notes" "${assets[@]}" SHA256SUMS.txt
