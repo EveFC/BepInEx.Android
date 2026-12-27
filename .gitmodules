@@ -1,6 +1,6 @@
 [submodule "extern/Il2CppInterop"]
 	path = extern/Il2CppInterop
-	url = https://github.com/All-Of-Us-Mods/Il2CppInterop.git
+	url = https://github.com/EveFC/Il2CppInterop.git
 [submodule "extern/MonoMod"]
 	path = extern/MonoMod
 	url = https://github.com/All-Of-Us-Mods/MonoMod.git
