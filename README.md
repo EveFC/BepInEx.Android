@@ -12,11 +12,25 @@ This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environ
 - `Il2CppInteropManager` adapted for Android library loading
 - Branding: `FUSION` renamed to `NEXT`, assembly names updated
 
+## Standalone ARM64 APKs
+
+Use the [standalone tools](build/android/standalone/README.md) to generate
+IL2CPP interop and package an original IMYS or TSK APK with optional BepInEx
+plugins. A release contains three matching ZIPs and `SHA256SUMS.txt`.
+Extract only `BepInEx.Android.Tools.zip` alongside the managed
+`BepInEx.Android.zip` and `BepInEx.Android.Launcher-arm64.zip`. Run
+`python standalone.py pack original.apk unsigned.apk --plugin plugin.dll`
+with Python 3.11+, .NET 10, Java 17+ and Android Build Tools on the host.
+The result is aligned and ready for signing. Game files, plugins and signing
+keys are supplied separately by the APK builder.
+
 ## Building
 
 GitHub Actions and Gitea Actions upload `bin/BepInEx.Android.zip` as the
 `BepInEx.Android-<run number>` artifact. On GitHub, you can also start a
-build from **Actions → Build → Run workflow**.
+build from **Actions → Build → Run workflow**. Both workflows also produce
+the launcher and tools in `BepInEx.Android.Standalone-<run number>`.
+Version tags run the build and archive checks before publishing a prerelease.
 
 Install the .NET 10 SDK and PowerShell 7, and put Zig 0.14.1 on `PATH`.
 Run these commands from the repository root to reproduce the CI build.

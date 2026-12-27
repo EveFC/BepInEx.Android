@@ -1,0 +1,148 @@
+--- a/nextbep/src/fusion.cpp
++++ b/nextbep/src/fusion.cpp
+@@ -20,4 +20,7 @@
+
+ FusionConfig runtime_config;
++static jclass standalone_config;
++static jmethodID await_payload;
++
+
+ static bool execute_fusion_config(const FusionConfig &config)
+@@ -57,5 +60,5 @@
+     }
+     else{
+-        patchedLibIl2Cpp = codeCache / "libil2cpp.so";
++        patchedLibIl2Cpp = gameLibsPath / "libil2cpp.so";
+         fs::path libIl2Cpp = gameLibsPath / "libil2cpp.so";
+         allocate_setup_injected(libIl2Cpp.c_str(), patchedLibIl2Cpp.c_str(), 1024 * 1024);
+@@ -92,4 +95,14 @@
+     if (runtime_config.initialized)
+     {
++        // Payload I/O runs in parallel with native Unity startup, off Android's UI thread.
++        JNIEnv *env = getJNIEnv();
++        if (!env) return result;
++        env->CallStaticVoidMethod(standalone_config, await_payload);
++        if (env->ExceptionCheck()) {
++            env->ExceptionDescribe();
++            env->ExceptionClear();
++            log(LogLevel::ERROR, TAG, "Standalone payload extraction failed");
++            return result;
++        }
+         // setup environment variables
+         setenv("BEPINEX_GAME_ASSEMBLY_PATH", libmain_get_override_il2cpp_path(), 1);
+@@ -161,4 +174,9 @@
+     log(LogLevel::INFO, TAG, "BepInEx bootstrap starting...");
+     jobject javaConfig = get_fusion_config(env);
++    if (env->ExceptionCheck() || !javaConfig) return false;
++    standalone_config = static_cast<jclass>(env->NewGlobalRef(env->GetObjectClass(javaConfig)));
++    if (!standalone_config) return false;
++    await_payload = env->GetStaticMethodID(standalone_config, "awaitPayload", "()V");
++    if (!await_payload) return false;
+     FusionConfig config = fusion_parse_config(env, javaConfig);
+     env->DeleteLocalRef(javaConfig);
+--- a/nextbep/src/fusion_config.cpp
++++ b/nextbep/src/fusion_config.cpp
+@@ -148,6 +148,5 @@
+     FusionConfig config{};
+
+-    jclass configClass = find_class_in_app_classloader(env,
+-                                                       "com/bepinex/android/tools/FusionConfig");
++    jclass configClass = env->GetObjectClass(jFusionConfig);
+     if (!configClass)
+     {
+--- a/nextbep/src/utilities/java.cpp
++++ b/nextbep/src/utilities/java.cpp
+@@ -62,51 +62,10 @@
+
+ jobject get_fusion_config(JNIEnv *env) {
+-    jobject activity = getUnityActivity(env);
+-    if (!activity) {
+-        log(LogLevel::ERROR, TAG, "Failed to get UnityActivity!");
+-        return nullptr;
+-    }
+-
+-    jclass activityClass = env->FindClass("android/app/Activity");
+-    if (!activityClass) {
+-        log(LogLevel::ERROR, TAG, "Failed to find Activity class!");
+-        return nullptr;
+-    }
+-
+-    jmethodID getIntentMethod = env->GetMethodID(activityClass, "getIntent", "()Landroid/content/Intent;");
+-    if (!getIntentMethod) {
+-        log(LogLevel::ERROR, TAG, "Failed to find getIntent method!");
+-        return nullptr;
+-    }
+-
+-    jobject intent = env->CallObjectMethod(activity, getIntentMethod);
+-    if (!intent) {
+-        log(LogLevel::ERROR, TAG, "Failed to get intent!");
+-        return nullptr;
+-    }
+-
+-    jclass intentClass = env->GetObjectClass(intent);
+-    if (!intentClass) {
+-        log(LogLevel::ERROR, TAG, "Failed to find Intent class!");
+-        return nullptr;
+-    }
+-
+-    jmethodID getExtraMethod = env->GetMethodID(intentClass, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;");
+-    if (!getExtraMethod) {
+-        log(LogLevel::ERROR, TAG, "Failed to find getExtra method!");
+-        return nullptr;
+-    }
+-
+-    jobject config = env->CallObjectMethod(intent, getExtraMethod, env->NewStringUTF("nextbep.config"));
+-    if (!config) {
+-        log(LogLevel::ERROR, TAG, "Failed to get runtime config!");
+-        return nullptr;
+-    }
+-
+-    env->DeleteLocalRef(activity);
+-    env->DeleteLocalRef(activityClass);
+-    env->DeleteLocalRef(intent);
+-    env->DeleteLocalRef(intentClass);
+-    return config;
++    jclass cfg = env->FindClass("com/bepinex/android/tools/FusionConfig");
++    if (!cfg) return nullptr;
++    jmethodID prepare = env->GetStaticMethodID(cfg, "prepare",
++        "(Landroid/app/Activity;)Lcom/bepinex/android/tools/FusionConfig;");
++    if (!prepare) return nullptr;
++    return env->CallStaticObjectMethod(cfg, prepare, getUnityActivity(env));
+ }
+
+@@ -121,5 +80,5 @@
+
+     {
+-        jclass jniBridgeClass = find_class_in_app_classloader(env, "com/bepinex/android/tools/JniBridge");
++        jclass jniBridgeClass = env->FindClass("com/bepinex/android/tools/JniBridge");
+         if (!jniBridgeClass)
+         {
+--- a/nextbep/src/utilities/library.cpp
++++ b/nextbep/src/utilities/library.cpp
+@@ -96,22 +96,9 @@
+     }
+
+-    // pool = whole pages right after the segment; grow memsz to cover it
+-    const Elf_Addr pool_start = align_up(last->p_vaddr + last->p_memsz);
++    // The standalone packager has already reserved this space in the installed image.
+     const Elf_Addr pool_len = align_up(pool_size);
+-    last->p_memsz = pool_start + pool_len - last->p_vaddr;
+-
+-    // write the patched copy: whole file, then overwrite the program headers
+-    in.clear();
+-    in.seekg(0);
+-    std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);
+-    out << in.rdbuf();
+-    out.seekp(static_cast<std::streamoff>(eh.e_phoff));
+-    out.write(reinterpret_cast<const char *>(phdrs.data()), phdrs.size() * sizeof(Elf_Phdr));
+-    out.close();
+-    if (!in || !out)
+-    {
+-        log_format(LogLevel::ERROR, TAG, "Failed to write {}", temp_path);
+-        return failure;
+-    }
++    if (last->p_memsz < pool_len) return failure;
++    const Elf_Addr pool_start = last->p_vaddr + last->p_memsz - pool_len;
++    if ((pool_start % page) != 0 || pool_start < last->p_vaddr + last->p_filesz) return failure;
+
+     void *handle = dlopen(temp_path, RTLD_GLOBAL | RTLD_NOW);

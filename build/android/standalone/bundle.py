@@ -1,4 +1,4 @@
-"""Upgrade a private standalone TSK APK to shared storage. Output is aligned and unsigned."""
+"""Upgrade an existing private standalone APK to shared storage. Output is aligned and unsigned."""
 
 import argparse
 import base64
@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -28,6 +29,28 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
+def publish_file(source, destination, *, replace=False):
+    # On Windows a rename preserves the private ACL inherited from TemporaryDirectory.
+    # A sibling file inherits the destination directory's access rules instead.
+    if os.name != "nt":
+        if replace:
+            source.replace(destination)
+        else:
+            os.link(source, destination)
+        return
+
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+        pending = Path(stream.name)
+    try:
+        shutil.copyfile(source, pending)
+        if replace:
+            pending.replace(destination)
+        else:
+            pending.rename(destination)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def compile_launcher(apk, work, tools, android):
     # Only replace the isolated launcher dex. Fail if a new game build uses this slot.
     old = work / DEX
@@ -38,6 +61,10 @@ def compile_launcher(apk, work, tools, android):
     if {name.split(b"$$")[0] for name in names} != expected:
         raise ValueError("Expected an isolated standalone launcher in " + DEX)
 
+    return compile_dex(work, tools, android)
+
+
+def compile_dex(work, tools, android):
     classes = work / "classes"
     dex = work / "dex"
     classes.mkdir()
@@ -58,6 +85,11 @@ def edit_manifest(apk, work, tools, cache):
 
     cp = os.pathsep.join([str(work), dependency("com.android.tools.build/aapt2-proto/8.7.3-12006047"),
                           dependency("com.google.protobuf/protobuf-java/3.25.5")])
+    run("javac", "-cp", cp, "-d", work, HERE / "ManifestEditor.java")
+    return rewrite_manifest(apk, work, tools, cp)
+
+
+def rewrite_manifest(apk, work, tools, cp):
     aapt = executable(tools, "aapt2")
     resources = work / "res.apk"
     proto = work / "proto.apk"
@@ -72,7 +104,6 @@ def edit_manifest(apk, work, tools, cache):
                 out.writestr(name, apk.read(name))
 
     run(aapt, "convert", "--output-format", "proto", "-o", proto, resources)
-    run("javac", "-cp", cp, "-d", work, HERE / "ManifestEditor.java")
     with ZipFile(proto) as source, ZipFile(edited, "w") as out:
         original.write_bytes(source.read(MANIFEST))
         run("java", "-cp", cp, "ManifestEditor", original, patched)
@@ -84,15 +115,24 @@ def edit_manifest(apk, work, tools, cache):
         return result.read(MANIFEST)
 
 
+def validate_path(name):
+    if (not re.fullmatch(r"[\w./+-]+", name, re.ASCII)
+            or any(part in ("", ".", "..") for part in name.split("/"))):
+        raise ValueError("Invalid runtime path " + name)
+
+
 def runtime_index(apk):
     lines = []
+    seen = set()
     with ZipFile(io.BytesIO(apk.read(RUNTIME))) as payload:
         for entry in payload.infolist():
             if entry.is_dir():
                 continue
             name = entry.filename.removeprefix("BepInEx/")
-            if name == entry.filename or not re.fullmatch(r"[\w./+-]+", name, re.ASCII) or ".." in name.split("/"):
-                raise ValueError("Invalid runtime path " + entry.filename)
+            validate_path(name)
+            if name == entry.filename or name.lower() in seen:
+                raise ValueError("Unexpected or duplicate runtime path " + entry.filename)
+            seen.add(name.lower())
             digest = base64.b64encode(hashlib.sha256(payload.read(entry)).digest()).decode("ascii")
             lines.append(f"{name}={digest}\n")
     return "".join(sorted(lines)).encode("ascii")

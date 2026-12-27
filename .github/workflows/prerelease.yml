@@ -23,13 +23,18 @@ jobs:
         with:
           name: BepInEx.Android-${{ github.run_number }}
 
-      - name: Publish the verified Android runtime
+      - uses: actions/download-artifact@v8
+        with:
+          name: BepInEx.Android.Standalone-${{ github.run_number }}
+
+      - name: Publish the verified runtime, launcher and host tools
         env:
           GH_TOKEN: ${{ github.token }}
           INTEROP_SHA: ${{ needs.build.outputs.interop_sha }}
         run: |
-          sha256sum BepInEx.Android.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" BepInEx.Android.zip SHA256SUMS.txt \
+          assets=(BepInEx.Android.zip BepInEx.Android.Launcher-arm64.zip BepInEx.Android.Tools.zip)
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
             --title "BepInEx.Android $GITHUB_REF_NAME" --generate-notes \
-            --notes "Built from $GITHUB_SHA with Il2CppInterop $INTEROP_SHA."
+            --notes "Built from $GITHUB_SHA with Il2CppInterop $INTEROP_SHA. For standalone ARM64 APKs, download all three matching ZIPs and extract only BepInEx.Android.Tools.zip. See its README for usage."

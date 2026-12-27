@@ -13,6 +13,7 @@
         <PackageReference Include="Microsoft.Build" Version="17.2.0"/>
     </ItemGroup>
     <ItemGroup>
+        <Compile Remove="android/standalone/**/*.cs" />
         <Content Include="$(SolutionDir)/.github/workflows/*.yml" LinkBase="ci"/>
     </ItemGroup>
 </Project>

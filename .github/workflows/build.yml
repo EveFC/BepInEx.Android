@@ -65,3 +65,58 @@ jobs:
           name: BepInEx.Android-${{ github.run_number }}
           path: bin/BepInEx.Android.zip
           if-no-files-found: error
+
+  standalone:
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: '29.0.14206865'
+      BUILD_TOOLS: '35.0.1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: BepInEx.Android-${{ github.run_number }}
+          path: bin
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install the standalone toolchain
+        run: |
+          sdkmanager "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;$BUILD_TOOLS"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build the ARM64 launcher and portable generator
+        run: |
+          bash build/android/build-native.sh
+          python build/android/standalone/build_release.py --sdk "$ANDROID_HOME" \
+            --ndk "$ANDROID_NDK_ROOT" --build-tools "$BUILD_TOOLS"
+
+      - name: Test standalone release archives
+        run: |
+          python build/android/standalone/test_standalone.py
+          python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME" --build-tools "$BUILD_TOOLS"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BepInEx.Android.Standalone-${{ github.run_number }}
+          path: |
+            bin/BepInEx.Android.Tools.zip
+            bin/BepInEx.Android.Launcher-arm64.zip
+          if-no-files-found: error

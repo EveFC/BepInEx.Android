@@ -94,6 +94,10 @@ public final class ManifestEditor {
         if (application < 0) throw new IllegalArgumentException("No application");
 
         XmlElement.Builder app = manifest.getChildBuilder(application).getElementBuilder();
+        for (XmlAttribute attr : app.getAttributeList()) {
+            if (attr.getName().equals("extractNativeLibs") && !attr.getCompiledItem().getPrim().getBooleanValue())
+                throw new IllegalArgumentException("Standalone launch requires extracted native libraries");
+        }
         enableAndroid10Storage(app);
         redirectLauncher(app);
         manifest.addChild(application, XmlNode.newBuilder().setElement(

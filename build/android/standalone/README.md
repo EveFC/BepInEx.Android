@@ -1,9 +1,109 @@
-# Shared BepInEx directory for standalone TSK
+# Standalone Android tools
+
+The same commands support IMYS and TSK. Start from the original, single APK
+with ARM64 Unity IL2CPP, extracted native libraries and a standard
+`UnityPlayerActivity` launcher. The output targets ARM64 Android 9 and newer.
+Use the original APK again for each rebuild. Existing standalone or Frida
+builds are rejected.
+
+## Use a release
+
+Download all three ZIPs and `SHA256SUMS.txt` from the same release. Keep
+the runtime and launcher ZIPs intact. The tools check their SHA-256 digests
+against the release they were built with. In a new directory, run
+
+```bash
+sha256sum -c SHA256SUMS.txt
+python -m zipfile -e BepInEx.Android.Tools.zip .
+python standalone.py --help
+```
+
+Use Python 3.11 or newer and the .NET 10 runtime for generation. Packaging
+also needs Java 17+ and Android SDK Build Tools 35.0.1. Set `ANDROID_HOME`
+or pass `--sdk PATH` and optionally `--build-tools VERSION`. Use
+`--assets DIR` if both unopened ZIPs are outside the tools directory.
+The host does not need the NDK, Gradle, Node.js or a game installation.
+
+### IMYS
+
+The Android plugin archive contains the updater, core and Android font under
+`BepInEx/plugins/`. The following commands generate once and reuse the
+result for each APK variant.
+
+```bash
+python standalone.py generate imys.apk imys-interop.zip
+python standalone.py pack imys.apk imys-unsigned.apk --interop imys-interop.zip --plugin IMYSHook-1.2.0-Android.zip
+```
+
+### TSK
+
+Omit `--interop` to generate fresh interop during packaging. An individual
+DLL goes directly into `BepInEx/plugins/`. Repeat `--plugin` to add more
+DLLs or ZIPs containing files under that directory. Omit the localization
+archive if the updater should handle that download.
+
+```bash
+python standalone.py pack tsk.apk tsk-unsigned.apk --plugin TSKHook.Updater.dll --plugin TSKHook.dll --plugin TSKHook-Localization-Android-zh-TW.zip
+```
+
+Both commands detect Unity from `assets/bin/Data/globalgamemanagers` and
+use the game's original ARM64 binary and metadata. Unity reference ZIPs
+come from `https://unity.bepinex.dev/libraries/<major.minor.build>.zip`.
+For offline generation pass `--unity-libs 6000.0.76.zip` (IMYS 3.6.50)
+or `--unity-libs 2021.3.25.zip` (TSK 01.03.19). These two archives are
+hash-pinned. For a new engine version verify the reference ZIP before use.
+The interop cache is specific to the original APK, runtime and generator.
+Keep it in a trusted build directory. Only generated DLLs enter the payload.
+
+The packager appends a launcher DEX, keeps the game's ARM64 Unity library,
+replaces the Unity entry library, and reserves 1 MiB after a 16 KiB boundary
+in the final writable IL2CPP segment. Both page sizes use the hash of this
+same installed image. The launcher extracts .NET, the prebuilt interop and
+the indexed plugin files on first launch. The extraction ID changes with
+the game, launcher or payload. Original game libraries may still require
+page-size compatibility mode on 16 KiB devices.
+
+### Sign the result
+
+The CLI refuses to overwrite an existing output. It checks ZIP integrity,
+the file index and 16 KiB ZIP alignment. Sign the resulting file separately
+using the same application signing key as the previous distribution.
+For example, with the Android Build Tools on PATH, run
+
+```bash
+apksigner sign --ks "$APK_KEYSTORE" --out signed.apk imys-unsigned.apk
+apksigner verify --verbose --print-certs signed.apk
+zipalign -c -P 16 4 signed.apk
+```
+
+## Build the release assets from source
+
+From the repository root, first build the managed runtime as described in
+the root README, or put its ZIP under `bin/`. Install the .NET 10 SDK,
+Python 3.11+, Java 17+ JDK, Git, Android SDK platform 34, Build Tools
+35.0.1, NDK 29.0.14206865, CMake, Ninja, Perl and GNU Make. Run in Bash
+
+```bash
+export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865"
+bash build/android/build-native.sh
+python build/android/standalone/build_release.py --sdk "$ANDROID_HOME" --ndk "$ANDROID_NDK_ROOT"
+python build/android/standalone/test_standalone.py
+python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME"
+```
+
+The build applies `launcher.patch` to pinned [NextBep launcher sources](https://github.com/NextBep/BepInEx.Android.Launcher/tree/414c9de0c875b9ada0dcbf50f39ef770e3e7c7ce).
+It compiles the standalone driver and DEX, uses the launcher's bundled .NET
+runtime and substitutes rebuilt Dobby and OpenSSL libraries. The generator
+compiles against the exact DLLs in the runtime ZIP. The release smoke test
+uses a synthetic APK and placeholder interop to check packaging without game
+downloads. Test real interop with the game commands above.
+
+## Legacy private APK conversion
 
 This packaging step takes an existing private standalone TSK APK. The input must
 already include the native launcher, its isolated `classes3.dex`, runtime ZIPs,
 Unity metadata, page-specific interop hashes and `standalone.properties`.
-The current input declares both legacy storage permissions and targets API 30.
+Use the source checkout for this older conversion path.
 
 Use Python 3.9+, a JDK, Android SDK platform 34 and Build Tools 35.0.1. The host
 manifest editor uses aapt2-proto 8.7.3-12006047 and protobuf-java 3.25.5 from
@@ -15,8 +115,9 @@ apksigner sign --ks $env:TSK_KEYSTORE --out shared.apk shared-unsigned.apk
 apksigner verify --print-certs shared.apk
 ```
 
-For in-place updates, sign with the same key as the installed APK. Use the app
-icon or launch `com.bepinex.android.tools.StorageActivity` to see the storage
+## Storage
+
+Use the app icon or launch `com.bepinex.android.tools.StorageActivity` to see the storage
 choice before Unity starts. Filter logcat by `NextBep` to see the actual root,
 number of files installed and startup milestones.
 
@@ -24,7 +125,7 @@ number of files installed and startup milestones.
 | --- | --- |
 | Android 9 | Allow the runtime storage request. |
 | Android 10 | Allow the same request. The manifest opts into legacy storage. |
-| Android 11 and later | Enable All files access in Settings and return to TSK. |
+| Android 11 and later | Enable All files access in Settings and return to the game. |
 
 With access, BepInEx uses `BepInEx_Android/<package>/BepInEx` on the current
 user's primary shared volume. With private storage selected, it uses
