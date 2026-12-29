@@ -42,6 +42,12 @@ build from **Actions → Build → Run workflow**. Both workflows also produce
 the launcher and tools in `BepInEx.Android.Standalone-<run number>`.
 Version tags run the build and archive checks before publishing a prerelease.
 
+Both services use the same [runtime build](build/android/ci/runtime/action.yml),
+[standalone build](build/android/ci/standalone/action.yml) and
+[exact CI SDK version](build/android/ci/global.json). Gitea supplies a
+custom Zig download mirror. Local builds keep the SDK selection rules
+in the root [global.json](global.json).
+
 Install the .NET 10 SDK and PowerShell 7, and put Zig 0.14.1 on `PATH`.
 Run these commands from the repository root to reproduce the CI build.
 The recursive checkout includes MonoMod's nested `iced` dependency.

@@ -1,0 +1,37 @@
+name: Build the Android runtime
+description: Compile the Unity solution and verify the managed Android package on Windows.
+inputs:
+  mirror:
+    description: Optional Zig download mirror
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Select the CI SDK in this checkout
+      shell: pwsh
+      run: Copy-Item build/android/ci/global.json global.json
+
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+      with:
+        global-json-file: global.json
+
+    # Il2CppInterop invokes Zig directly to embed its ARM64 bridge.
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+      with:
+        version: '0.14.1'
+        mirror: ${{ inputs.mirror }}
+
+    - name: Build the Unity solution
+      shell: pwsh
+      run: |
+        dotnet --version
+        zig version
+        dotnet build BepInEx.sln -c Release_Unity
+
+    - name: Pack and verify the Android runtime
+      shell: pwsh
+      run: |
+        ./pack-android.ps1
+        ./build/android/verify-package.ps1
