@@ -74,6 +74,9 @@ def verify(args, work):
             payload.getinfo("BepInEx/core/BepInEx.Unity.IL2CPP.dll")
             if payload.read("BepInEx/plugins/Fixture.dll") != plugin.read_bytes():
                 raise ValueError("Plugin was not packaged")
+    cli.run("javac", "--release", "17", "-d", work,
+            cli.HERE / "Payload.java", cli.HERE / "tests/PayloadTest.java")
+    cli.run("java", "-ea", "-cp", work, "com.bepinex.android.tools.PayloadTest", built, work / "storage")
     print("Standalone release smoke test passed.")
 
 

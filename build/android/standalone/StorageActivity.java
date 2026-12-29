@@ -43,7 +43,9 @@ public final class StorageActivity extends Activity {
             .setMessage("To use BepInEx_Android/" + getPackageName() +
                 "/BepInEx, " + instructions + "\n\n" +
                 "This gives the game and its plugins broad access to shared files. " +
-                "Only install trusted plugins. You can also play using private storage.")
+                "Only install trusted plugins.\n\n" +
+                "Private storage uses Android/data/" + getPackageName() +
+                "/files/BepInEx without requesting storage access.")
             .setPositiveButton(modern ? "Open settings" : "Continue", (dialog, which) -> requestStorage())
             .setNegativeButton("Use private storage", (dialog, which) -> launch())
             .setOnCancelListener(dialog -> finish())

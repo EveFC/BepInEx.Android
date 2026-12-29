@@ -128,18 +128,28 @@ number of files installed and startup milestones.
 | Android 11 and later | Enable All files access in Settings and return to the game. |
 
 With access, BepInEx uses `BepInEx_Android/<package>/BepInEx` on the current
-user's primary shared volume. With private storage selected, it uses
-`<filesDir>/standalone/BepInEx`. Both modes keep .NET, Unity metadata and
-extraction records under `<filesDir>/standalone`.
+user's primary shared volume. **Use private storage** selects
+`Android/data/<package>/files/BepInEx` on that volume without requesting
+storage permissions. Android returns the app-specific directory through
+`getExternalFilesDir(null)`. File managers may restrict access on Android 11
+and later. Uninstalling the game removes this directory.
 
-The first shared launch imports missing config, plugins and patchers from
-the old private tree. The private copy remains available. Later launches use
-independent copies. Missing bundled files are restored, and bundled core and
-interop files are checked against the APK. Changes to bundled plugin files
+After an in-place upgrade, the first private launch copies missing files in
+`config`, `plugins` and `patchers` from `<filesDir>/standalone/BepInEx`.
+The original files stay in place. If the app-specific directory is unavailable
+or unwritable, the launcher uses that internal folder for the session.
+The first shared launch imports missing files from the current private folder,
+or from the original one if private migration has not run. Existing shared
+installations keep their files. The folders do not sync after the initial copy.
+
+.NET, Unity metadata and separate installation records for each folder stay
+under `<filesDir>/standalone`. Missing bundled files are restored. The launcher
+checks core and interop files against the APK. Changes to bundled plugin files
 are applied only when the installed copy matches the previous bundled hash.
 Keep a backup of settings before switching storage.
 
 All files access extends to the game and the code it loads. Other writers to
-the shared directory can replace plugins and patchers. Only use a trusted
+the shared directory can replace plugins and patchers. On Android 9, apps
+with storage permission can also modify app-specific external files. Only use a trusted
 directory and trusted plugins. Disable access in Android Settings and restart
 the game to switch back to private storage.

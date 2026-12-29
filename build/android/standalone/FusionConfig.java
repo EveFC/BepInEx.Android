@@ -43,19 +43,36 @@ public final class FusionConfig {
         return null;
     }
 
+    private static File externalFiles(Context app) {
+        try {
+            if (Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState()))
+                return app.getExternalFilesDir(null);
+        } catch (SecurityException e) {
+            Log.w("NextBep", "Cannot access app-specific external storage", e);
+        }
+        return null;
+    }
+
     public static FusionConfig prepare(Activity activity) throws Exception {
         if (activity == null) throw new IllegalStateException("No Unity activity");
         Context app = activity.getApplicationContext();
-        Properties props = Payload.properties(app, "standalone.properties");
+        Payload.Assets assets = app.getAssets()::open;
+        Properties props = Payload.properties(assets, "standalone.properties");
         File dir = new File(app.getFilesDir(), "standalone");
         File shared = sharedRoot(app);
-        File bep = shared != null ? shared : new File(dir, "BepInEx");
+        Payload.Storage storage = Payload.selectStorage(dir, externalFiles(app), shared);
+        if (storage.mode.equals("internal"))
+            Log.w("NextBep", "App-specific external storage unavailable, using internal storage");
+
         long page = Os.sysconf(OsConstants._SC_PAGESIZE);
-        Log.i("NextBep", "page=" + page + " BepInEx=" + bep);
+        Log.i("NextBep", "page=" + page + " BepInEx=" + storage.root);
 
         // Native Unity startup runs in parallel. The native loader waits before starting CoreCLR.
         pending = new FutureTask<>(() -> {
-            Payload.prepare(app, dir, bep, shared != null, props.getProperty("id"), page);
+            if (storage.importFrom != null)
+                Log.i("NextBep", "Importing missing config, plugins and patchers from " + storage.importFrom);
+            int installed = Payload.prepare(assets, dir, storage, props.getProperty("id"), page);
+            Log.i("NextBep", "shared=" + (shared != null) + " files installed=" + installed);
             Log.i("NextBep", "payload available");
             return null;
         });
@@ -65,7 +82,7 @@ public final class FusionConfig {
         cfg.gameLibraryDirectory = cfg.appLibraryDirectory = app.getApplicationInfo().nativeLibraryDir;
         cfg.appDataDirectory = dir.getAbsolutePath();
         cfg.codeCacheDirectory = app.getCodeCacheDir().getAbsolutePath();
-        cfg.bepInExDirectory = bep.getAbsolutePath();
+        cfg.bepInExDirectory = storage.root.getAbsolutePath();
         cfg.dotnetDirectory = new File(dir, "dotnet").getAbsolutePath();
         cfg.unityDataDirectory = new File(dir, "bin/Data").getAbsolutePath();
         cfg.unityVersion = props.getProperty("unity");
