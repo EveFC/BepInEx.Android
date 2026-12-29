@@ -6,6 +6,7 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.os.Build;
+import android.os.FileObserver;
 import android.os.Process;
 import android.system.Os;
 import android.util.Log;
@@ -13,6 +14,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /** Private, bounded records for the current and previous game processes. */
@@ -23,6 +25,8 @@ final class CrashReport {
         "(?i)https?://\\S+|\\b(?:authorization|cookie|[\\w-]*(?:token|password|secret|session[_-]?id|api[_-]?key))" +
         "[\"']?\\h*[:=].*|\\bbearer\\h+\\S+|\\b[\\w.+%-]+@[\\w.-]+\\.[a-z]{2,}");
     private static volatile File active;
+    private static FileObserver failureObserver;
+    private static boolean previousHandled;
 
     private static File root(Context app) {
         return new File(app.getNoBackupFilesDir(), "bepinex-reports");
@@ -52,6 +56,8 @@ final class CrashReport {
     static synchronized void begin(Context app) {
         if (active != null) return;
         try {
+            // Direct Unity launches can bypass StorageActivity. Also retry after a new storage grant.
+            needsReportDialog(app);
             File dir = rotate(root(app));
             String process = Process.myPid() + "\n" + System.currentTimeMillis() + "\n" + Application.getProcessName();
             Files.write(new File(dir, "process").toPath(), process.getBytes(StandardCharsets.UTF_8));
@@ -70,6 +76,7 @@ final class CrashReport {
             log("Starting " + pkg.packageName + " " + pkg.versionName + " (" + pkg.getLongVersionCode() + ")" +
                 "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " +
                 Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SUPPORTED_ABIS[0]);
+            if (StorageActivity.hasAccess(app)) watchFailures(app, dir);
         } catch (Exception e) {
             Log.w("NextBep", "Could not start diagnostics", e);
         }
@@ -95,11 +102,59 @@ final class CrashReport {
     static void failure(String stage, Throwable error) {
         if (active == null) return;
         try {
-            new File(active, "failed").createNewFile();
             StringWriter trace = new StringWriter();
             error.printStackTrace(new PrintWriter(trace));
             log(stage + "\n" + trace);
+            Files.write(new File(active, "failed").toPath(), new byte[0]);
         } catch (Exception ignored) { }
+    }
+
+    // The Java, native and managed writers close "failed" after recording their error.
+    // Keep the observer alive and do the actual export off Android's shared observer thread.
+    @SuppressWarnings("deprecation") // Android 9 requires the String constructor.
+    private static void watchFailures(Context app, File dir) {
+        failureObserver = new FileObserver(dir.getAbsolutePath(), FileObserver.CLOSE_WRITE) {
+            private final AtomicInteger pending = new AtomicInteger();
+
+            @Override public void onEvent(int event, String path) {
+                if (!"failed".equals(path) || pending.getAndIncrement() != 0) return;
+                new Thread(() -> {
+                    // Coalesce bursts but don't miss errors written during an export.
+                    int batch;
+                    do {
+                        batch = pending.get();
+                        saveShared(app);
+                    } while (pending.addAndGet(-batch) != 0);
+                }, "SaveBepInExFailure").start();
+            }
+        };
+        failureObserver.startWatching();
+    }
+
+    private static boolean saveShared(Context app) {
+        try {
+            File shared = FusionConfig.sharedRoot(app);
+            if (shared == null) return false;
+            File file = new File(shared, NAME);
+            if (Files.isSymbolicLink(file.toPath())) return false;
+
+            // Use the same filtered, single-session text as the manual crash dialog.
+            byte[] report = snapshot(app, false);
+            if (report.length == 0) return false;
+            Payload.install(new ByteArrayInputStream(report), file);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Log.w("NextBep", "Could not save the shared crash report", e);
+            return false;
+        }
+    }
+
+    // A hard crash can kill the observer. Recover before rotating, including Android's exit reason.
+    static synchronized boolean needsReportDialog(Context app) {
+        if (active != null || previousHandled) return false;
+        if (checkPrevious(app) && !saveShared(app)) return true;
+        previousHandled = true;
+        return false;
     }
 
     // Only constants are inlined on Android 9/10. Keep API 30 method calls in the nested class.
@@ -140,9 +195,9 @@ final class CrashReport {
         return new File(dir, "process").isFile() && !new File(dir, "ready").exists();
     }
 
-    static boolean checkPrevious(Context app) {
+    private static boolean checkPrevious(Context app) {
         File dir = new File(root(app), "current");
-        if (active != null || !dir.isDirectory()) return false;
+        if (!dir.isDirectory()) return false;
         Integer reason = null;
         if (Build.VERSION.SDK_INT >= 30) {
             try {

@@ -64,8 +64,6 @@ internal sealed class AndroidCrashReport : ILogListener
 
             lock (sync)
             {
-                if (failure) File.WriteAllText(Path.Combine(directory, "failed"), "");
-
                 var path = Path.Combine(directory, "managed.txt");
                 var file = new FileInfo(path);
                 if (file.Exists && file.Length >= ChunkBytes)
@@ -74,6 +72,9 @@ internal sealed class AndroidCrashReport : ILogListener
                 // Close each entry before returning. A process crash may skip all shutdown handlers.
                 var prefix = stage == null ? "" : stage + ": ";
                 File.AppendAllText(path, $"{DateTime.UtcNow:HH:mm:ss.fff}Z {prefix}{message}\n");
+
+                // The launcher exports the report when this marker closes.
+                if (failure) File.WriteAllText(Path.Combine(directory, "failed"), "");
             }
         }
         catch (Exception) { /* A bad log object or full filesystem must not break other listeners. */ }

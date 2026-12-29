@@ -42,7 +42,7 @@ public final class StorageActivity extends Activity {
 
         new Thread(() -> {
             try {
-                if (CrashReport.checkPrevious(this) || manual) {
+                if (manual || CrashReport.needsReportDialog(this)) {
                     byte[] snapshot = CrashReport.snapshot(this, manual);
                     if (snapshot.length > 0) {
                         runOnUiThread(() -> offerReport(snapshot, manual));

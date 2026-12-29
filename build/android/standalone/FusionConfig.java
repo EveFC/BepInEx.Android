@@ -27,7 +27,7 @@ public final class FusionConfig {
         pending.get();
     }
 
-    private static File sharedRoot(Context app) {
+    static File sharedRoot(Context app) {
         if (!StorageActivity.hasAccess(app) ||
                 !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) return null;
 

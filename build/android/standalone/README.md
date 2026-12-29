@@ -117,10 +117,18 @@ apksigner verify --print-certs shared.apk
 
 ## Crash reports
 
-After a problem, open the game from its icon. If the report prompt appears,
-tap **Share report** and choose who should receive the file. To keep a copy,
-tap **Save** and select a folder such as Downloads. You can tap **Continue**
-to play without sending anything.
+With **shared storage** enabled, the launcher automatically saves the latest
+failure to `BepInEx_Android/<package>/BepInEx/BepInEx-report.txt` on the
+primary shared volume. Open that folder in a file manager. If the game
+closed suddenly, reopen it once so the launcher can finish the report.
+No report button or file picker is needed. A new failure replaces the file.
+Normal launches leave it in place. Other apps with storage access may read
+this copy. Delete it when it is no longer needed.
+
+With **private storage**, or if the shared folder cannot be written, open
+the game from its icon. When prompted, tap **Share report** and choose who
+should receive the file, or tap **Save** to select a folder such as Downloads.
+Tap **Continue** to play without sending anything.
 
 If there is no prompt, press and hold the game icon and choose **Crash report**
 on home screens that support app shortcuts. The storage prompt also has a
@@ -131,8 +139,8 @@ All files access or reading log files.
 ### Information for support
 
 The launcher keeps the current and preceding sessions in the app's private
-no-backup directory. A detected failure offers the affected session before
-Unity starts again. Manual export includes up to two sessions. The file
+no-backup directory. It exports only the affected session automatically.
+The shortcut can export up to two sessions. The file
 `BepInEx-report.txt` includes the game and device versions, Unity and build
 information, storage mode, page size, startup milestones, selected native
 loader messages, BepInEx and plugin errors, and available exception traces.

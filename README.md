@@ -26,10 +26,12 @@ keys are supplied separately by the APK builder.
 
 ### Getting a crash report
 
-Reopen the game and tap **Share report**. If no prompt appears, press and
-hold the game icon and choose **Crash report** on supported home screens.
-Choose a support contact or tap **Save** to keep `BepInEx-report.txt`.
-No ADB, log reader or shared storage permission is needed. See the
+With shared storage enabled, look for
+`BepInEx_Android/<package>/BepInEx/BepInEx-report.txt` in the file manager.
+If the game closed suddenly, reopen it once to finish saving the report.
+With private storage, tap **Share report** or **Save** when prompted.
+You can also press and hold the game icon and choose **Crash report**
+on supported home screens. No ADB or log reader is needed. See the
 [report contents and limits](build/android/standalone/README.md#crash-reports).
 
 ## Building

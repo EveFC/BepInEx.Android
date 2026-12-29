@@ -181,7 +181,7 @@ final class Payload {
         if (changes != null && !changes.isEmpty()) throw new IOException("Incomplete payload");
     }
 
-    private static void install(InputStream in, File dest) throws IOException {
+    static void install(InputStream in, File dest) throws IOException {
         File parent = dest.getParentFile();
         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
         File tmp = File.createTempFile(".bep-", ".tmp", parent);
