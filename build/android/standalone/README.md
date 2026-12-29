@@ -115,6 +115,43 @@ apksigner sign --ks $env:TSK_KEYSTORE --out shared.apk shared-unsigned.apk
 apksigner verify --print-certs shared.apk
 ```
 
+## Crash reports
+
+After a problem, open the game from its icon. If the report prompt appears,
+tap **Share report** and choose who should receive the file. To keep a copy,
+tap **Save** and select a folder such as Downloads. You can tap **Continue**
+to play without sending anything.
+
+If there is no prompt, press and hold the game icon and choose **Crash report**
+on home screens that support app shortcuts. The storage prompt also has a
+**Crash report** button after the first game run. Use either option soon
+after the problem, before opening the game repeatedly. Neither requires ADB,
+All files access or reading log files.
+
+### Information for support
+
+The launcher keeps the current and preceding sessions in the app's private
+no-backup directory. A detected failure offers the affected session before
+Unity starts again. Manual export includes up to two sessions. The file
+`BepInEx-report.txt` includes the game and device versions, Unity and build
+information, storage mode, page size, startup milestones, selected native
+loader messages, BepInEx and plugin errors, and available exception traces.
+The managed listener writes immediately, independently of `LogOutput.log`.
+The report excludes routine plugin and Unity output, configuration files
+and system logs. Common credentials, email addresses and web URLs are
+filtered on export. Error text can still contain personal information.
+Share only with someone you trust. Nothing is uploaded automatically.
+
+On Android 11 and newer the launcher checks Android's recent process exit
+history for a matching crash or unresponsive app. History can be missing.
+On Android 9 and 10 an interrupted startup can also trigger the prompt if
+the user closed the game early. Use manual export for in-game failures that
+do not trigger the prompt. The report does not include a native stack dump.
+A crash in the game or a plugin can also end the process.
+
+Package a new APK with matching runtime, launcher and tools builds to add
+this feature. Existing installations cannot report earlier crashes.
+
 ## Storage
 
 Use the app icon or launch `com.bepinex.android.tools.StorageActivity` to see the storage

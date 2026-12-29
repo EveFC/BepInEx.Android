@@ -50,6 +50,41 @@
 +    jclass configClass = env->GetObjectClass(jFusionConfig);
      if (!configClass)
      {
+--- a/nextbep/src/logger.cpp
++++ b/nextbep/src/logger.cpp
+@@ -3,7 +3,32 @@
+ #include <logger.h>
+ #include <android/log.h>
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
+
+ void log(LogLevel level, const char *tag, const char *message)
+ {
+     __android_log_write(static_cast<int>(level), tag, message);
++
++    // Managed errors have their own listener. Limit native output to bootstrap
++    // milestones and errors, including failures before CoreCLR starts.
++    if (!tag || !message || !strcmp(tag, "BepInEx")) return;
++    if (level < LogLevel::ERROR && (level < LogLevel::INFO ||
++            (strcmp(tag, "BepInExNative") && strcmp(tag, "BepInEx.NET")))) return;
++    const char *dir = getenv("BEPINEX_REPORT_DIR");
++    static std::atomic<unsigned> entries{};
++    if (!dir || entries.fetch_add(1) >= 64) return;
++
++    char path[1024];
++    if (snprintf(path, sizeof(path), "%s/native.txt", dir) >= sizeof(path)) return;
++    if (FILE *out = fopen(path, "ae")) {
++        fprintf(out, "[%.48s%s] %.768s\n", tag, level >= LogLevel::ERROR ? " error" : "", message);
++        fclose(out);
++    }
++    if (level >= LogLevel::ERROR && !strcmp(tag, "BepInEx.NET")) {
++        // The game can keep running after the managed host fails to initialize.
++        if (snprintf(path, sizeof(path), "%s/failed", dir) >= sizeof(path)) return;
++        if (FILE *marker = fopen(path, "ae")) fclose(marker);
++    }
+ }
 --- a/nextbep/src/utilities/java.cpp
 +++ b/nextbep/src/utilities/java.cpp
 @@ -62,51 +62,10 @@

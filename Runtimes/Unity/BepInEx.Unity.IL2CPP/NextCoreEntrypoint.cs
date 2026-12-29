@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using BepInEx.Preloader.Core;
+using BepInEx.Unity.IL2CPP.Logging;
 using BepInEx.Unity.IL2CPP.Utils;
 using MonoMod.Utils;
 
@@ -25,12 +26,15 @@ internal static class NextCoreEntrypoint
     [UnmanagedCallersOnly(EntryPoint = "Start", CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
     public static unsafe void Start(AuxPluginFolderList* folderList)
     {
+        AndroidCrashReport.Initialize();
+
         // We set it to the current directory first as a fallback, but try to use the same location as the .exe file.
         var silentExceptionLog = Environment.GetEnvironmentVariable("BEPINEX_PRELOADER_LOG") ??
                                  $"preloader_{DateTime.Now:yyyyMMdd_HHmmss_fff}.log";
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
+            AndroidCrashReport.Failure("Unhandled managed exception", args.ExceptionObject);
             Console.WriteLine(args.ExceptionObject.ToString());
         };
 
@@ -59,7 +63,9 @@ internal static class NextCoreEntrypoint
         }
         catch (Exception ex)
         {
-            File.WriteAllText(silentExceptionLog, ex.ToString());
+            AndroidCrashReport.Failure("Preloader failed", ex);
+            try { File.WriteAllText(silentExceptionLog, ex.ToString()); }
+            catch (Exception) { /* The original startup error takes precedence. */ }
 
             try
             {

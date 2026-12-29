@@ -24,6 +24,14 @@ with Python 3.11+, .NET 10, Java 17+ and Android Build Tools on the host.
 The result is aligned and ready for signing. Game files, plugins and signing
 keys are supplied separately by the APK builder.
 
+### Getting a crash report
+
+Reopen the game and tap **Share report**. If no prompt appears, press and
+hold the game icon and choose **Crash report** on supported home screens.
+Choose a support contact or tap **Save** to keep `BepInEx-report.txt`.
+No ADB, log reader or shared storage permission is needed. See the
+[report contents and limits](build/android/standalone/README.md#crash-reports).
+
 ## Building
 
 GitHub Actions and Gitea Actions upload `bin/BepInEx.Android.zip` as the

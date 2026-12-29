@@ -132,6 +132,7 @@ public class IL2CPPChainloader : BaseChainloader<BasePlugin>
                 Il2CppInteropManager.PreloadInteropAssemblies();
 
                 Instance.Execute();
+                AndroidCrashReport.StartupComplete();
             }
             catch (Exception ex)
             {

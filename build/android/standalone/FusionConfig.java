@@ -56,6 +56,16 @@ public final class FusionConfig {
     public static FusionConfig prepare(Activity activity) throws Exception {
         if (activity == null) throw new IllegalStateException("No Unity activity");
         Context app = activity.getApplicationContext();
+        CrashReport.begin(app);
+        try {
+            return configure(app);
+        } catch (Exception e) {
+            CrashReport.failure("Launcher configuration failed", e);
+            throw e;
+        }
+    }
+
+    private static FusionConfig configure(Context app) throws Exception {
         Payload.Assets assets = app.getAssets()::open;
         Properties props = Payload.properties(assets, "standalone.properties");
         File dir = new File(app.getFilesDir(), "standalone");
@@ -66,13 +76,21 @@ public final class FusionConfig {
 
         long page = Os.sysconf(OsConstants._SC_PAGESIZE);
         Log.i("NextBep", "page=" + page + " BepInEx=" + storage.root);
+        CrashReport.log("Unity " + props.getProperty("unity") + ", page=" + page +
+            ", storage=" + storage.mode + ", build=" + props.getProperty("id"));
 
         // Native Unity startup runs in parallel. The native loader waits before starting CoreCLR.
         pending = new FutureTask<>(() -> {
-            if (storage.importFrom != null)
-                Log.i("NextBep", "Importing missing config, plugins and patchers from " + storage.importFrom);
-            int installed = Payload.prepare(assets, dir, storage, props.getProperty("id"), page);
-            Log.i("NextBep", "shared=" + (shared != null) + " files installed=" + installed);
+            try {
+                if (storage.importFrom != null)
+                    Log.i("NextBep", "Importing missing config, plugins and patchers from " + storage.importFrom);
+                int installed = Payload.prepare(assets, dir, storage, props.getProperty("id"), page);
+                Log.i("NextBep", "shared=" + (shared != null) + " files installed=" + installed);
+            } catch (Exception e) {
+                CrashReport.failure("Payload preparation failed", e);
+                throw e;
+            }
+            CrashReport.log("Payload available");
             Log.i("NextBep", "payload available");
             return null;
         });
@@ -91,6 +109,13 @@ public final class FusionConfig {
 }
 
 final class JniBridge {
-    public static void SetLoadingState(Activity a, boolean on) { Log.i("NextBep", "loading=" + on); }
-    public static void SetLoadingText(Activity a, String s) { Log.i("NextBep", s); }
+    public static void SetLoadingState(Activity a, boolean on) {
+        Log.i("NextBep", "loading=" + on);
+        if (!on) CrashReport.finished();
+    }
+
+    public static void SetLoadingText(Activity a, String s) {
+        Log.i("NextBep", s);
+        CrashReport.log(s);
+    }
 }

@@ -6,7 +6,7 @@ import com.android.aapt.Resources.XmlNode;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 
-/** Host tool. Edit only the launcher filter and storage permission in aapt2's proto manifest. */
+/** Host tool. Install the standalone launcher and report provider in aapt2's proto manifest. */
 public final class ManifestEditor {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
     private static final String PERMISSION = "android.permission.MANAGE_EXTERNAL_STORAGE";
@@ -14,10 +14,31 @@ public final class ManifestEditor {
     private static final String LAUNCHER = "com.bepinex.android.tools.StorageActivity";
 
     private static XmlAttribute name(String value) {
-        return XmlAttribute.newBuilder().setNamespaceUri(ANDROID).setName("name")
-            .setResourceId(0x01010003).setValue(value)
+        return stringAttribute("name", 0x01010003, value);
+    }
+
+    private static XmlAttribute stringAttribute(String key, int id, String value) {
+        return XmlAttribute.newBuilder().setNamespaceUri(ANDROID).setName(key)
+            .setResourceId(id).setValue(value)
             .setCompiledItem(Item.newBuilder().setStr(
                 com.android.aapt.Resources.String.newBuilder().setValue(value))).build();
+    }
+
+    private static XmlAttribute flag(String key, int id, boolean value) {
+        return XmlAttribute.newBuilder().setNamespaceUri(ANDROID).setName(key)
+            .setResourceId(id).setValue(Boolean.toString(value))
+            .setCompiledItem(Item.newBuilder().setPrim(Primitive.newBuilder().setBooleanValue(value))).build();
+    }
+
+    private static void addReportProvider(XmlElement.Builder manifest, XmlElement.Builder app) {
+        String pkg = manifest.getAttributeList().stream().filter(a -> a.getName().equals("package"))
+            .findFirst().orElseThrow().getValue();
+        if (pkg.isEmpty()) throw new IllegalArgumentException("Missing package name");
+        app.addChild(XmlNode.newBuilder().setElement(XmlElement.newBuilder().setName("provider")
+            .addAttribute(name("com.bepinex.android.tools.ReportProvider"))
+            .addAttribute(stringAttribute("authorities", 0x01010018, pkg + ".bepinex.reports"))
+            .addAttribute(flag("exported", 0x01010010, false))
+            .addAttribute(flag("grantUriPermissions", 0x0101001b, true))));
     }
 
     private static String nameOf(XmlElement element) {
@@ -42,9 +63,7 @@ public final class ManifestEditor {
 
     private static void redirectLauncher(XmlElement.Builder app) {
         XmlElement.Builder gate = XmlElement.newBuilder().setName("activity").addAttribute(name(LAUNCHER));
-        XmlAttribute exported = XmlAttribute.newBuilder().setNamespaceUri(ANDROID).setName("exported")
-            .setResourceId(0x01010010).setValue("true")
-            .setCompiledItem(Item.newBuilder().setPrim(Primitive.newBuilder().setBooleanValue(true))).build();
+        XmlAttribute exported = flag("exported", 0x01010010, true);
         gate.addAttribute(exported);
 
         for (int i = 0; i < app.getChildCount(); i++) {
@@ -69,9 +88,7 @@ public final class ManifestEditor {
     }
 
     private static void enableAndroid10Storage(XmlElement.Builder app) {
-        XmlAttribute legacy = XmlAttribute.newBuilder().setNamespaceUri(ANDROID)
-            .setName("requestLegacyExternalStorage").setResourceId(0x01010603).setValue("true")
-            .setCompiledItem(Item.newBuilder().setPrim(Primitive.newBuilder().setBooleanValue(true))).build();
+        XmlAttribute legacy = flag("requestLegacyExternalStorage", 0x01010603, true);
         for (int i = 0; i < app.getAttributeCount(); i++) {
             if (app.getAttribute(i).getResourceId() == legacy.getResourceId()) {
                 app.setAttribute(i, legacy);
@@ -100,6 +117,7 @@ public final class ManifestEditor {
         }
         enableAndroid10Storage(app);
         redirectLauncher(app);
+        addReportProvider(manifest, app);
         manifest.addChild(application, XmlNode.newBuilder().setElement(
             XmlElement.newBuilder().setName("uses-permission").addAttribute(name(PERMISSION))));
         Files.write(Paths.get(args[1]), doc.build().toByteArray());
