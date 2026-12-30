@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -142,9 +143,11 @@ def build_tools(args, work, runtime, launcher, output):
                         "https://raw.githubusercontent.com/protocolbuffers/protobuf/v25.5/LICENSE",
                         "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"),
                   "licenses/protobuf.txt")
-        out.writestr("release.json", json.dumps({
-            file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in (runtime, launcher)
-        }, indent=2))
+        release = {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in (runtime, launcher)}
+        ref = os.getenv("GITHUB_REF") or os.getenv("GITEA_REF", "")
+        if re.fullmatch(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", ref):
+            release["version"] = ref.removeprefix("refs/tags/")
+        out.writestr("release.json", json.dumps(release, indent=2))
 
 
 def main():

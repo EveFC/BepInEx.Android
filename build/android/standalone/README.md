@@ -154,6 +154,27 @@ and system logs. Common credentials, email addresses and web URLs are
 filtered on export. Error text can still contain personal information.
 Share only with someone you trust. Nothing is uploaded automatically.
 
+Start with **Crash Summary**. Each session has its own summary, game and
+device information, BepInEx build and startup status, exception details,
+native backtrace and available logs. Tagged builds include the release
+version. The stage shows how far startup got or where an error was logged.
+An incomplete startup or a plugin error alone does not prove the game
+crashed. When Android reports a crash or an ANR, check the separate error
+sections for earlier events in the same session.
+
+**Loaded Plugins at Startup** lists the plugins that finished loading
+when the chainloader completed. An error can identify a plugin by its
+load record, its own logger or a stack frame in an assembly associated
+with a single plugin. The plugin named in a report may be the caller
+or the component that logged the error. Check the exception and stack
+before attributing the failure.
+
+For managed code, log the exception object so the stack is preserved.
+Compile plugins with `<DebugType>embedded</DebugType>` to ship matching
+Portable PDBs inside the DLL. The formatter shortens source paths to
+file names and line numbers. Optimized code or missing symbols can leave
+some frames without source locations.
+
 On Android 11 and newer the launcher checks Android's recent process exit
 history for a matching crash or unresponsive app. History can be missing.
 On Android 9 and 10 an interrupted startup can also trigger the prompt if
@@ -167,8 +188,9 @@ The launcher extracts the signal, fault address when available, and up to
 other threads, registers and memory contents. If the trace is unavailable
 or unreadable, the report still includes the recorded exit reason and logs.
 
-Frame `#00` shows where the thread stopped. Check the following frames for
-callers, especially when the first frame is in a system library. The APK
+Frame `#00` shows where the thread stopped. **First BepInEx** points to
+the first launcher frame in `libmain.so` or `libnextbep.so` when present.
+These locations can differ. Check callers for context. The APK
 contains compressed maps for the five libraries built from source
 (`libmain.so`, `libnextbep.so`, `libdobby.so`, `libcrypto.so` and `libssl.so`).
 When the library name and ELF build ID match, the launcher looks up the
@@ -180,7 +202,7 @@ their own symbols.
 
 For inline call details, extract `BepInEx.Android.Symbols-arm64.zip` from
 the same release on the same host that supplied the launcher. Compare the
-debug file's build ID with the frame's `BuildId` before using the NDK tools.
+debug file's build ID with the frame's `Build ID` before using the NDK tools.
 For a `libnextbep.so` frame, replace `0x1234` with the frame's hexadecimal
 relative `pc` including the `0x` prefix.
 

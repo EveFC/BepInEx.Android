@@ -14,17 +14,19 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Pattern;
+
+import static com.bepinex.android.tools.ReportFormatter.read;
 
 /** Private, bounded records for the current and previous game processes. */
 final class CrashReport {
     static final String NAME = "BepInEx-report.txt";
     private static final String BACKTRACE = "backtrace.txt";
-    private static final String[] LOGS = {BACKTRACE, "launcher.txt", "native.txt", "managed-old.txt", "managed.txt"};
-    private static final Pattern SECRET = Pattern.compile(
-        "(?i)https?://\\S+|\\b(?:authorization|cookie|[\\w-]*(?:token|password|secret|session[_-]?id|api[_-]?key))" +
-        "[\"']?\\h*[:=].*|\\bbearer\\h+\\S+|\\b[\\w.+%-]+@[\\w.-]+\\.[a-z]{2,}");
+    private static final String[] RECORDS = {BACKTRACE, "launcher.txt", "native.txt", "managed-old.txt",
+        "managed.txt", "environment.properties", "stage.txt", "plugins.txt", "java-failure.txt",
+        "managed-failure.txt", "process", "ready", "failed", "exit.txt"};
+    private static final Properties environment = new Properties();
     private static volatile File active;
     private static FileObserver failureObserver;
     private static boolean previousHandled;
@@ -43,9 +45,7 @@ final class CrashReport {
         File previous = new File(root, "previous");
         if (current.isDirectory()) {
             if (previous.isDirectory()) {
-                for (String name : LOGS) Files.deleteIfExists(new File(previous, name).toPath());
-                for (String name : new String[]{"process", "ready", "failed", "exit.txt"})
-                    Files.deleteIfExists(new File(previous, name).toPath());
+                for (String name : RECORDS) Files.deleteIfExists(new File(previous, name).toPath());
                 Files.delete(previous.toPath());
             }
             Files.move(current.toPath(), previous.toPath());
@@ -73,14 +73,37 @@ final class CrashReport {
                 });
             }
 
-            PackageInfo pkg = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
-            log("Starting " + pkg.packageName + " " + pkg.versionName + " (" + pkg.getLongVersionCode() + ")" +
-                "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " +
-                Build.MANUFACTURER + " " + Build.MODEL + ", " + Build.SUPPORTED_ABIS[0]);
             if (StorageActivity.hasAccess(app)) watchFailures(app, dir);
+            PackageInfo pkg = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+            environment.setProperty("package", pkg.packageName);
+            environment.setProperty("game", pkg.versionName + " (" + pkg.getLongVersionCode() + ")");
+            environment.setProperty("android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+            environment.setProperty("device", Build.MANUFACTURER + " " + Build.MODEL);
+            environment.setProperty("abi", Build.SUPPORTED_ABIS[0]);
+            saveEnvironment();
+            log("Starting " + pkg.packageName);
         } catch (Exception e) {
             Log.w("NextBep", "Could not start diagnostics", e);
         }
+    }
+
+    static synchronized void configured(Properties props, long page, String storage) {
+        if (active == null) return;
+        for (String key : new String[]{"unity", "id", "release"}) {
+            String value = props.getProperty(key);
+            if (value != null) environment.setProperty(key, value);
+        }
+        environment.setProperty("page", page + " bytes");
+        environment.setProperty("storage", storage);
+        saveEnvironment();
+        log("Launcher configured");
+    }
+
+    private static void saveEnvironment() {
+        // Snapshot the crashing build. The APK or OS can change before the next launch.
+        try (OutputStream out = new FileOutputStream(new File(active, "environment.properties"))) {
+            environment.store(out, null);
+        } catch (IOException ignored) { }
     }
 
     static synchronized void log(String message) {
@@ -95,7 +118,7 @@ final class CrashReport {
 
     // Legacy APKs converted by bundle.py can have an older managed runtime.
     static void finished() {
-        if (active == null) return;
+        if (active == null || new File(active, "stage.txt").exists()) return;
         try { new File(active, "ready").createNewFile(); }
         catch (IOException ignored) { }
     }
@@ -105,7 +128,14 @@ final class CrashReport {
         try {
             StringWriter trace = new StringWriter();
             error.printStackTrace(new PrintWriter(trace));
-            log(stage + "\n" + trace);
+            String detail = trace.toString();
+            if (detail.length() > 8192) detail = detail.substring(0, 8192) + " [truncated]";
+            // Same four-line header as AndroidCrashReport.Record. An uncaught exception
+            // can happen at any stage, including long after the launcher has returned.
+            String phase = stage.equals("Uncaught Java exception") ? "" : "Launcher";
+            String record = stage + "\n" + Instant.now() + "\n" + phase + "\n\n" + detail;
+            Files.write(new File(active, "java-failure.txt").toPath(), record.getBytes(StandardCharsets.UTF_8));
+            log(stage);
             Files.write(new File(active, "failed").toPath(), new byte[0]);
         } catch (Exception ignored) { }
     }
@@ -240,27 +270,8 @@ final class CrashReport {
         return needsAttention(dir, reason);
     }
 
-    private static String read(File dir, String name) throws IOException {
-        File file = new File(dir, name);
-        if (!file.isFile()) return "";
-        if (file.length() > 65536) return "[oversized record omitted]\n";
-        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-    }
-
     static byte[] render(File root, boolean includePrevious) throws IOException {
-        StringBuilder text = new StringBuilder();
-        for (String name : new String[]{"current", "previous"}) {
-            File dir = new File(root, name);
-            if (!dir.isDirectory()) continue;
-            text.append("=== BepInEx Android / ").append(name).append(" session ===\n");
-            String exit = read(dir, "exit.txt");
-            if (!exit.isEmpty()) text.append("Android: ").append(exit).append('\n');
-            text.append("Chainloader completed: ").append(new File(dir, "ready").exists()).append('\n');
-            for (String file : LOGS) text.append(read(dir, file));
-            if (!includePrevious) break;
-            text.append('\n');
-        }
-        return SECRET.matcher(text).replaceAll("[redacted]").getBytes(StandardCharsets.UTF_8);
+        return ReportFormatter.render(root, includePrevious);
     }
 
     static byte[] snapshot(Context app, boolean manual) throws IOException {

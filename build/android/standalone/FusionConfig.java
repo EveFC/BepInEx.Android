@@ -76,8 +76,7 @@ public final class FusionConfig {
 
         long page = Os.sysconf(OsConstants._SC_PAGESIZE);
         Log.i("NextBep", "page=" + page + " BepInEx=" + storage.root);
-        CrashReport.log("Unity " + props.getProperty("unity") + ", page=" + page +
-            ", storage=" + storage.mode + ", build=" + props.getProperty("id"));
+        CrashReport.configured(props, page, storage.mode);
 
         // Native Unity startup runs in parallel. The native loader waits before starting CoreCLR.
         pending = new FutureTask<>(() -> {

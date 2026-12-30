@@ -106,6 +106,7 @@ public class IL2CPPChainloader : BaseChainloader<BasePlugin>
         {
             try
             {
+                AndroidCrashReport.SetStage("Chainloader");
                 NextInterop.set_loader_stage(NextInterop.LoaderStage.Chainloader);
                 NextInterop.set_loader_message("Running Chainloader...");
 
@@ -131,11 +132,13 @@ public class IL2CPPChainloader : BaseChainloader<BasePlugin>
 
                 Il2CppInteropManager.PreloadInteropAssemblies();
 
+                AndroidCrashReport.SetStage("Plugin loading");
                 Instance.Execute();
-                AndroidCrashReport.StartupComplete();
+                AndroidCrashReport.StartupComplete(Instance.Plugins.Values);
             }
             catch (Exception ex)
             {
+                AndroidCrashReport.Failure("Chainloader failed", ex);
                 Logger.Log(LogLevel.Fatal, "Unable to execute IL2CPP chainloader");
                 Logger.Log(LogLevel.Error, ex);
             }
@@ -180,15 +183,24 @@ public class IL2CPPChainloader : BaseChainloader<BasePlugin>
 
     public override BasePlugin LoadPlugin(PluginInfo pluginInfo, Assembly pluginAssembly)
     {
-        NextInterop.set_loader_message($"Loading {pluginInfo.Metadata.Name}");
-        var type = pluginAssembly.GetType(pluginInfo.TypeName);
+        AndroidCrashReport.SetStage("Plugin loading", pluginInfo);
+        try
+        {
+            NextInterop.set_loader_message($"Loading {pluginInfo.Metadata.Name}");
+            var type = pluginAssembly.GetType(pluginInfo.TypeName);
 
-        var pluginInstance = (BasePlugin) Activator.CreateInstance(type);
+            var pluginInstance = (BasePlugin) Activator.CreateInstance(type);
+            AndroidCrashReport.RegisterPlugin(pluginInfo, pluginAssembly, pluginInstance.Log);
 
-        PluginLoad?.Invoke(pluginInfo, pluginAssembly, pluginInstance);
-        pluginInstance.Load();
+            PluginLoad?.Invoke(pluginInfo, pluginAssembly, pluginInstance);
+            pluginInstance.Load();
 
-        return pluginInstance;
+            return pluginInstance;
+        }
+        finally
+        {
+            AndroidCrashReport.PluginLoadFinished();
+        }
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

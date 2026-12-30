@@ -72,7 +72,7 @@ def compile_dex(work, tools, android):
     run("javac", "--release", "8", "-cp", android, "-d", classes,
         HERE / "FusionConfig.java", HERE / "StorageActivity.java", HERE / "Payload.java",
         HERE / "CrashReport.java", HERE / "NativeCrashTrace.java", HERE / "NativeSymbols.java",
-        HERE / "ReportProvider.java")
+        HERE / "ReportFormatter.java", HERE / "ReportProvider.java")
     run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
         "--lib", android, "--min-api", "28", "--output", dex, *sorted(classes.rglob("*.class")))
     return (dex / "classes.dex").read_bytes()

@@ -2,6 +2,9 @@ package com.bepinex.android.tools;
 
 import com.google.protobuf.CodedOutputStream;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.zip.ZipFile;
 
 /** Generate a native crash with stripped frames and read the real maps from the test APK. */
@@ -41,9 +44,28 @@ public final class NativeSymbolsTest {
             Payload.Assets assets = name -> apk.getInputStream(apk.getEntry("assets/" + name));
             String trace = NativeCrashTrace.parse(new ByteArrayInputStream(tombstone), 123, assets);
             System.out.print(trace);
-            for (int i = 1; i < args.length; i += 5)
+            // Exercise the exported text too. The managed error came before the
+            // native exit and must not be presented as the cause of that exit.
+            Path root = Files.createTempDirectory(Path.of(args[0]).getParent(), "reports");
+            Path session = Files.createDirectory(root.resolve("current"));
+            Files.writeString(session.resolve("managed-failure.txt"),
+                "Plugin load failed\n2026-01-01T00:00:00Z\nPlugin loading\nExample 1.0\n" +
+                "System.FormatException: token=private\n   at Example.Load() in C:\\ci\\Plugin.cs:line 20");
+            String managed = new String(ReportFormatter.render(root.toFile(), false), StandardCharsets.UTF_8);
+            assert managed.contains("Example 1.0") && managed.contains("Plugin.cs:20");
+            assert managed.contains("[redacted]") && !managed.contains("private") && !managed.contains("C:\\ci");
+
+            Files.writeString(session.resolve("backtrace.txt"), trace);
+            String report = new String(ReportFormatter.render(root.toFile(), false), StandardCharsets.UTF_8);
+            String summary = report.substring(0, report.indexOf("[Game and Device]"));
+            assert summary.contains("Native crash") && summary.contains("First BepInEx");
+            assert !summary.contains("Example") && report.contains("Example 1.0");
+            for (int i = 1; i < args.length; i += 5) {
                 assert trace.contains(args[i] + " (" + args[i + 3] + "+4) at " + args[i + 4] +
                     " (BuildId: " + args[i + 1] + ")") : "Missing or incorrect symbol for " + args[i];
+                assert report.contains(args[i + 1]) && report.contains(args[i + 3] + "+4") &&
+                    report.contains(args[i + 4]) && report.contains(String.format("0x%016x", Long.parseLong(args[i + 2])));
+            }
 
             long pc = Long.parseLong(args[3]);
             NativeSymbols symbols = new NativeSymbols(assets);

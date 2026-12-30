@@ -180,7 +180,7 @@ def next_dex(apk):
     return f"classes{len(dexes) + 1}.dex"
 
 
-def package(apk, info, runtime, launcher, cache, plugins, tools, work, output):
+def package(apk, info, runtime, launcher, cache, plugins, tools, work, output, version=None):
     payload_path = work / "runtime.zip"
     payload(runtime, cache, info, plugins, payload_path)
     dex = next_dex(apk)
@@ -223,7 +223,10 @@ def package(apk, info, runtime, launcher, cache, plugins, tools, work, output):
                 out.writestr(name, boot.read(name), compress_type=ZIP_DEFLATED, compresslevel=9)
         out.writestr(DOTNET, boot.read(DOTNET))
         out.write(payload_path, RUNTIME)
-        out.writestr(PROPERTIES, f"unity={info['unity']}\nid={stamp}\n")
+        properties = f"unity={info['unity']}\nid={stamp}\n"
+        if version:
+            properties += f"release={version}\n"
+        out.writestr(PROPERTIES, properties)
         # Both page sizes load exactly the same padded image.
         for page in (4096, 16384):
             out.writestr(f"assets/bep-hash-{page}", assembly_hash)
@@ -284,7 +287,7 @@ def main():
             if not args.interop:
                 generate(apk, info, args.unity_libs, work, cache)
             package(apk, info, runtime, launcher, cache, args.plugin,
-                    args.sdk / "build-tools" / args.build_tools, work, result)
+                    args.sdk / "build-tools" / args.build_tools, work, result, release.get("version"))
 
         publish_file(result, args.output)
         print(f"Created {args.output}")

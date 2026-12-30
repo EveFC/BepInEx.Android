@@ -1,6 +1,7 @@
 """Exercise the extracted release on a synthetic APK without game assets or signing keys."""
 import argparse
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -55,7 +56,7 @@ def verify_symbols(args, work, apk):
     cp = os.pathsep.join([str(work), str(work / "editor/protobuf-java.jar")])
     cli.run("javac", "--release", "17", "-cp", cp, "-d", work, cli.HERE / "Payload.java",
             cli.HERE / "NativeSymbols.java", cli.HERE / "NativeCrashTrace.java",
-            cli.HERE / "tests/NativeSymbolsTest.java")
+            cli.HERE / "ReportFormatter.java", cli.HERE / "tests/NativeSymbolsTest.java")
     cli.run("java", "-ea", "-cp", cp, "com.bepinex.android.tools.NativeSymbolsTest", apk.filename, *samples)
 
 
@@ -96,6 +97,10 @@ def verify(args, work):
         raise ValueError("Incorrect launcher manifest")
     with ZipFile(built) as apk:
         verify_symbols(args, work, apk)
+        version = json.loads((work / "release.json").read_text()).get("version")
+        properties = dict(line.split("=", 1) for line in apk.read(cli.PROPERTIES).decode().splitlines())
+        if properties.get("release") != version:
+            raise ValueError("Launcher report release differs from the tools release")
         if "META-INF/EXAMPLE.RSA" in apk.namelist() or any(n.startswith("lib/armeabi") for n in apk.namelist()):
             raise ValueError("Unexpected signature or non-ARM64 library")
         if apk.read("assets/bep-hash-4096") != apk.read("assets/bep-hash-16384"):
