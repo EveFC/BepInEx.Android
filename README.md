@@ -29,6 +29,8 @@ keys are supplied separately by the APK builder.
 With shared storage enabled, look for
 `BepInEx_Android/<package>/BepInEx/BepInEx-report.txt` in the file manager.
 If the game closed suddenly, reopen it once to finish saving the report.
+On Android 12 and newer, the launcher automatically includes the crashing
+thread's native stack trace when Android still has it.
 With private storage, tap **Share report** or **Save** when prompted.
 You can also press and hold the game icon and choose **Crash report**
 on supported home screens. No ADB or log reader is needed. See the

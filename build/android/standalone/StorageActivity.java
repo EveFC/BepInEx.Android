@@ -42,7 +42,8 @@ public final class StorageActivity extends Activity {
 
         new Thread(() -> {
             try {
-                if (manual || CrashReport.needsReportDialog(this)) {
+                // The shortcut may be the first launch after a native crash.
+                if (CrashReport.needsReportDialog(this) || manual) {
                     byte[] snapshot = CrashReport.snapshot(this, manual);
                     if (snapshot.length > 0) {
                         runOnUiThread(() -> offerReport(snapshot, manual));

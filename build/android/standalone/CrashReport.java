@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
 /** Private, bounded records for the current and previous game processes. */
 final class CrashReport {
     static final String NAME = "BepInEx-report.txt";
-    private static final String[] LOGS = {"launcher.txt", "native.txt", "managed-old.txt", "managed.txt"};
+    private static final String BACKTRACE = "backtrace.txt";
+    private static final String[] LOGS = {BACKTRACE, "launcher.txt", "native.txt", "managed-old.txt", "managed.txt"};
     private static final Pattern SECRET = Pattern.compile(
         "(?i)https?://\\S+|\\b(?:authorization|cookie|[\\w-]*(?:token|password|secret|session[_-]?id|api[_-]?key))" +
         "[\"']?\\h*[:=].*|\\bbearer\\h+\\S+|\\b[\\w.+%-]+@[\\w.-]+\\.[a-z]{2,}");
@@ -174,22 +175,54 @@ final class CrashReport {
             int pid = Integer.parseInt(process[0]);
             long started = Long.parseLong(process[1]);
             ActivityManager manager = app.getSystemService(ActivityManager.class);
+            ApplicationExitInfo exit = null;
+            boolean hasTrace = false;
             for (ApplicationExitInfo info : manager.getHistoricalProcessExitReasons(app.getPackageName(), pid, 4)) {
                 if (info.getPid() != pid || info.getTimestamp() < started ||
                         !process[2].equals(info.getProcessName())) continue;
-                int reason = info.getReason();
-                String label = problem(reason);
-                String exit = (label == null ? "Exit reason " + reason : label) +
-                    ", status " + info.getStatus() + " at " + Instant.ofEpochMilli(info.getTimestamp());
-                Files.write(new File(dir, "exit.txt").toPath(), exit.getBytes(StandardCharsets.UTF_8));
-                return reason;
+                if (exit == null) exit = info;
+                if (Build.VERSION.SDK_INT < 31) break;
+
+                // Android 12 can return separate process-death and tombstone records for one crash.
+                // Keep the exit status and try every matching native record until we find the trace.
+                if (info.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) continue;
+                if (exit.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) exit = info;
+                if (saveBacktrace(info, dir)) {
+                    hasTrace = true;
+                    break;
+                }
             }
-            return null;
+            if (exit == null) return null;
+
+            int reason = exit.getReason();
+            String label = problem(reason);
+            String text = (label == null ? "Exit reason " + reason : label) +
+                ", status " + exit.getStatus() + " at " + Instant.ofEpochMilli(exit.getTimestamp());
+            if (Build.VERSION.SDK_INT >= 31 && reason == ApplicationExitInfo.REASON_CRASH_NATIVE && !hasTrace)
+                text += "\nNative backtrace unavailable";
+            Files.write(new File(dir, "exit.txt").toPath(), text.getBytes(StandardCharsets.UTF_8));
+            return reason;
+        }
+
+        private static boolean saveBacktrace(ApplicationExitInfo info, File dir) {
+            // The system can evict the tombstone between opening the dialog and granting storage.
+            File file = new File(dir, BACKTRACE);
+            if (file.length() > 0) return true;
+            try (InputStream in = info.getTraceInputStream()) {
+                if (in == null) return false;
+                String trace = NativeCrashTrace.parse(in, info.getPid());
+                if (trace == null) return false;
+                Files.write(file.toPath(), trace.getBytes(StandardCharsets.UTF_8));
+                return true;
+            } catch (IOException | RuntimeException ignored) {
+                // Even if the trace is missing or malformed, keep the exit reason and launcher logs.
+                return false;
+            }
         }
     }
 
     static boolean needsAttention(File dir, Integer reason) {
-        if (new File(dir, "failed").exists()) return true;
+        if (new File(dir, "failed").exists() || new File(dir, BACKTRACE).isFile()) return true;
         if (reason != null && reason != ApplicationExitInfo.REASON_UNKNOWN) return problem(reason) != null;
         // Without exit history we can only tell that startup was interrupted.
         return new File(dir, "process").isFile() && !new File(dir, "ready").exists();

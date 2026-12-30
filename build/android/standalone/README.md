@@ -154,8 +154,20 @@ On Android 11 and newer the launcher checks Android's recent process exit
 history for a matching crash or unresponsive app. History can be missing.
 On Android 9 and 10 an interrupted startup can also trigger the prompt if
 the user closed the game early. Use manual export for in-game failures that
-do not trigger the prompt. The report does not include a native stack dump.
-A crash in the game or a plugin can also end the process.
+do not trigger the prompt.
+
+On Android 12 and newer, reopening the game or using **Crash report** also
+checks for the game's [native crash trace](https://developer.android.com/ndk/guides/debug#debug-tombstone).
+The launcher extracts the signal, fault address when available, and up to
+64 frames from the crashing thread. It discards the raw crash dump, including
+other threads, registers and memory contents. If the trace is unavailable
+or unreadable, the report still includes the recorded exit reason and logs.
+
+Frame `#00` shows where the thread stopped. Check the following frames for
+callers, especially when the first frame is in a system library. Android
+may omit function names in stripped libraries. Use the library name, build
+ID and relative `pc` with matching unstripped binaries or debug symbols to
+resolve those frames. A crash in a game or plugin can also end the process.
 
 Package a new APK with matching runtime, launcher and tools builds to add
 this feature. Existing installations cannot report earlier crashes.
