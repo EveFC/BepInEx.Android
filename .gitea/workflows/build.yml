@@ -74,6 +74,7 @@ jobs:
           path: |
             bin/BepInEx.Android.Tools.zip
             bin/BepInEx.Android.Launcher-arm64.zip
+            bin/BepInEx.Android.Symbols-arm64.zip
           if-no-files-found: error
 
   publish:
@@ -117,8 +118,8 @@ jobs:
           assets=(BepInEx.Android.zip)
           notes="Built from $GITHUB_SHA with Il2CppInterop $INTEROP_SHA."
           if [[ $STANDALONE == true ]]; then
-            assets+=(BepInEx.Android.Launcher-arm64.zip BepInEx.Android.Tools.zip)
-            notes+=" For standalone ARM64 APKs, download all three matching ZIPs and extract only BepInEx.Android.Tools.zip. See its README for usage."
+            assets+=(BepInEx.Android.Launcher-arm64.zip BepInEx.Android.Tools.zip BepInEx.Android.Symbols-arm64.zip)
+            notes+=" For standalone ARM64 APKs, download the runtime, launcher and tools from this release and extract only BepInEx.Android.Tools.zip. The Symbols ZIP is optional for offline debugging. See the tools README for usage."
           fi
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           bash ../.github/scripts/publish-gitea.sh "BepInEx.Android $GITHUB_REF_NAME" \

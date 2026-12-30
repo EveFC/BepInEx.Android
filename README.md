@@ -16,13 +16,14 @@ This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environ
 
 Use the [standalone tools](build/android/standalone/README.md) to generate
 IL2CPP interop and package an original IMYS or TSK APK with optional BepInEx
-plugins. A release contains three matching ZIPs and `SHA256SUMS.txt`.
+plugins. Download the three packaging ZIPs and `SHA256SUMS.txt` from the same release.
 Extract only `BepInEx.Android.Tools.zip` alongside the managed
 `BepInEx.Android.zip` and `BepInEx.Android.Launcher-arm64.zip`. Run
 `python standalone.py pack original.apk unsigned.apk --plugin plugin.dll`
 with Python 3.11+, .NET 10, Java 17+ and Android Build Tools on the host.
 The result is aligned and ready for signing. Game files, plugins and signing
-keys are supplied separately by the APK builder.
+keys are supplied separately by the APK builder. The optional
+`BepInEx.Android.Symbols-arm64.zip` contains native debug symbols for developers.
 
 ### Getting a crash report
 
@@ -30,7 +31,8 @@ With shared storage enabled, look for
 `BepInEx_Android/<package>/BepInEx/BepInEx-report.txt` in the file manager.
 If the game closed suddenly, reopen it once to finish saving the report.
 On Android 12 and newer, the launcher automatically includes the crashing
-thread's native stack trace when Android still has it.
+thread's native stack trace when Android still has it. The APK includes
+compact maps to look up launcher function names and source lines offline.
 With private storage, tap **Share report** or **Save** when prompted.
 You can also press and hold the game icon and choose **Crash report**
 on supported home screens. No ADB or log reader is needed. See the
@@ -41,7 +43,8 @@ on supported home screens. No ADB or log reader is needed. See the
 GitHub Actions and Gitea Actions upload `bin/BepInEx.Android.zip` as the
 `BepInEx.Android-<run number>` artifact. On GitHub, you can also start a
 build from **Actions → Build → Run workflow**. Both workflows also produce
-the launcher and tools in `BepInEx.Android.Standalone-<run number>`.
+the launcher, tools and separate native symbols ZIP in
+`BepInEx.Android.Standalone-<run number>`.
 Version tags run the build and archive checks before publishing a prerelease.
 
 Both services use the same [runtime build](build/android/ci/runtime/action.yml),
@@ -86,6 +89,7 @@ bash build/android/build-native.sh
 
 The script fetches pinned sources for Dobby and OpenSSL, targets API 28,
 and checks the load segments and RELRO boundaries of the stripped libraries.
+It saves matching debug files under `bin/android-native/symbols/arm64-v8a/`.
 Copy `libdobby.so`, `libcrypto.so` and `libssl.so` together from
 `bin/android-native/arm64-v8a/` to the launcher's
 `app/src/main/jniLibs/arm64-v8a/` before rebuilding the APK. Keep the

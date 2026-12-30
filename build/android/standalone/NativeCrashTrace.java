@@ -13,7 +13,7 @@ final class NativeCrashTrace {
     private static final int MAX_FRAMES = 64;
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\p{Zl}\\p{Zp}]");
 
-    static String parse(InputStream in, int expectedPid) throws IOException {
+    static String parse(InputStream in, int expectedPid, Payload.Assets assets) throws IOException {
         Proto tombstone = read(in);
         if (tombstone.number(5) != expectedPid) return null;
         long tid = tombstone.number(6);
@@ -27,7 +27,7 @@ final class NativeCrashTrace {
             if (thread == null) return null;
             long id = thread.number(1);
             if (id != 0 && id != tid) return null;
-            return format(signal, tid, thread);
+            return format(signal, tid, thread, new NativeSymbols(assets));
         }
         return null;
     }
@@ -52,7 +52,7 @@ final class NativeCrashTrace {
         return new Proto(data, 0, size);
     }
 
-    private static String format(Proto signal, long tid, Proto thread) throws IOException {
+    private static String format(Proto signal, long tid, Proto thread, NativeSymbols symbols) throws IOException {
         StringBuilder out = new StringBuilder();
         if (signal != null) {
             String name = signal.text(2, 32);
@@ -84,10 +84,10 @@ final class NativeCrashTrace {
             String buildId = frame.text(8, 128);
 
             // rel_pc is relative to the ELF image, unlike the process address in pc.
-            out.append(String.format(Locale.ROOT, "  #%02d pc %016x  %s", count++, frame.number(1),
+            long pc = frame.number(1);
+            out.append(String.format(Locale.ROOT, "  #%02d pc %016x  %s", count++, pc,
                 file.isEmpty() || file.length() > 256 ? "<unknown>" : file));
-            if (!function.isEmpty())
-                out.append(" (").append(function).append('+').append(frame.number(5)).append(')');
+            out.append(symbols.describe(file, buildId, pc, function, frame.number(5)));
             if (!buildId.isEmpty()) out.append(" (BuildId: ").append(buildId).append(')');
             out.append('\n');
         }

@@ -44,11 +44,14 @@ checkout Dobby https://github.com/jmpews/Dobby.git b0176de574104726bb68dff3b77ee
 checkout openssl https://github.com/openssl/openssl.git 938b2b47eb2a7c2d12fd0f23aa14b560249883ca
 
 toolchain="$ndk/build/cmake/android.toolchain.cmake"
+dobby_config="$here/dobby-symbols.cmake"
 if [[ $host == windows-* ]]; then
     toolchain="$(cygpath -m "$toolchain")"
+    dobby_config="$(cygpath -m "$dobby_config")"
 fi
 cmake -S Dobby -B dobby-build -G Ninja \
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+    "-DCMAKE_PROJECT_Dobby_INCLUDE=$dobby_config" \
     -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
     "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384,-z,common-page-size=16384"
 cmake --build dobby-build --target dobby --parallel "$jobs"
@@ -63,15 +66,16 @@ cmake --build dobby-build --target dobby --parallel "$jobs"
         export PERL5LIB=../perl
     fi
     cd openssl
-    perl Configure android-arm64 -D__ANDROID_API__=28 \
+    perl Configure android-arm64 -D__ANDROID_API__=28 -g -Wl,--build-id=sha1 \
         -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
         shared no-tests no-apps no-docs no-module no-legacy --prefix=/system --openssldir=/system/etc/security
     "${make_cmd[@]}" -j"$jobs" 'CC=clang --target=aarch64-linux-android28' CPPFLAGS= build_libs
     test -s crypto/params_idx.c || { echo "Incomplete OpenSSL source generation" >&2; exit 1; }
 )
 
-mkdir -p arm64-v8a
+mkdir -p arm64-v8a symbols/arm64-v8a
 for library in dobby-build/libdobby.so openssl/libcrypto.so openssl/libssl.so; do
+    "$llvm/llvm-objcopy" --only-keep-debug "$library" "symbols/arm64-v8a/${library##*/}.debug"
     "$llvm/llvm-strip" --strip-unneeded "$library" -o "arm64-v8a/${library##*/}"
 done
 "${PYTHON:-python}" "$here/verify-elf.py" arm64-v8a/lib{dobby,crypto,ssl}.so

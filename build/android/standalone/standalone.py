@@ -22,6 +22,7 @@ MANAGERS = "assets/bin/Data/globalgamemanagers"
 METADATA = "assets/bin/Data/Managed/Metadata/global-metadata.dat"
 PROPERTIES = "assets/standalone.properties"
 DOTNET = "assets/bep-dotnet.zip"
+SYMBOLS = "assets/bep-symbols/"
 GENERATOR = ["dotnet", HERE / "generator/Generator.dll"]
 RUNTIME_ZIP = "BepInEx.Android.zip"
 LAUNCHER_ZIP = "BepInEx.Android.Launcher-arm64.zip"
@@ -218,6 +219,8 @@ def package(apk, info, runtime, launcher, cache, plugins, tools, work, output):
                 if name in out.namelist():
                     raise ValueError("Conflicting launcher library: " + name)
                 out.writestr(name, boot.read(name))
+            elif name.startswith(SYMBOLS) and name.endswith(".so.map"):
+                out.writestr(name, boot.read(name), compress_type=ZIP_DEFLATED, compresslevel=9)
         out.writestr(DOTNET, boot.read(DOTNET))
         out.write(payload_path, RUNTIME)
         out.writestr(PROPERTIES, f"unity={info['unity']}\nid={stamp}\n")

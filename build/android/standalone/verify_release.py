@@ -1,13 +1,15 @@
 """Exercise the extracted release on a synthetic APK without game assets or signing keys."""
 import argparse
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
 
 import standalone as cli
+from native_symbols import build_id, functions, tool
 from test_standalone import sample_cache, sample_game
 
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.fixture">
@@ -21,6 +23,40 @@ MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/androi
     </activity>
   </application>
 </manifest>"""
+
+
+def verify_symbols(args, work, apk):
+    """Compare offline reports from the packed APK with LLVM on the separate debug files."""
+    probes = {"libmain.so": "JNI_OnLoad", "libnextbep.so": "il2cpp_init_hook(char*)",
+              "libdobby.so": "DobbyHook", "libcrypto.so": "OPENSSL_init_crypto", "libssl.so": "SSL_new"}
+    if any(n.endswith(".debug") for n in apk.namelist()):
+        raise ValueError("Debug companion leaked into APK")
+    samples = []
+    with ZipFile(args.dist / "BepInEx.Android.Symbols-arm64.zip") as symbols:
+        if sorted(symbols.namelist()) != sorted("arm64-v8a/" + n + ".debug" for n in probes):
+            raise ValueError("Unexpected debug archive contents")
+        for name, function in probes.items():
+            if apk.getinfo(cli.SYMBOLS + name + ".map").compress_type != ZIP_DEFLATED:
+                raise ValueError("Uncompressed native map: " + name)
+            library = Path(apk.extract(cli.ARM64 + name, work))
+            debug = Path(symbols.extract("arm64-v8a/" + name + ".debug", work))
+            identity = build_id(args.ndk, library, debug=False)
+            if identity != build_id(args.ndk, debug, debug=True):
+                raise ValueError("APK build ID differs from debug archive: " + name)
+            start = next(a for a, b, label, _ in functions(args.ndk, debug) if label == function and b - a > 4)
+            pc = start + 4
+            lines = subprocess.check_output([tool(args.ndk, "addr2line"), "-e", debug, "-i", "-s", hex(pc)],
+                                            text=True).splitlines()
+            location = lines[-1].partition(" (discriminator ")[0]
+            if "??" in location or location.endswith(":0"):
+                raise ValueError("Debug companion lacks a source line for " + function)
+            samples.extend([name, identity, str(pc), function, location])
+
+    cp = os.pathsep.join([str(work), str(work / "editor/protobuf-java.jar")])
+    cli.run("javac", "--release", "17", "-cp", cp, "-d", work, cli.HERE / "Payload.java",
+            cli.HERE / "NativeSymbols.java", cli.HERE / "NativeCrashTrace.java",
+            cli.HERE / "tests/NativeSymbolsTest.java")
+    cli.run("java", "-ea", "-cp", cp, "com.bepinex.android.tools.NativeSymbolsTest", apk.filename, *samples)
 
 
 def verify(args, work):
@@ -59,6 +95,7 @@ def verify(args, work):
             or b"launchable-activity: name='com.bepinex.android.tools.StorageActivity'" not in badging):
         raise ValueError("Incorrect launcher manifest")
     with ZipFile(built) as apk:
+        verify_symbols(args, work, apk)
         if "META-INF/EXAMPLE.RSA" in apk.namelist() or any(n.startswith("lib/armeabi") for n in apk.namelist()):
             raise ValueError("Unexpected signature or non-ARM64 library")
         if apk.read("assets/bep-hash-4096") != apk.read("assets/bep-hash-16384"):
@@ -84,6 +121,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", type=Path, default=cli.HERE.parents[2] / "bin")
     parser.add_argument("--sdk", type=Path, required=True)
+    parser.add_argument("--ndk", type=Path, default=os.getenv("ANDROID_NDK_ROOT"),
+                        required=not os.getenv("ANDROID_NDK_ROOT"))
     parser.add_argument("--build-tools", default="35.0.1")
     with tempfile.TemporaryDirectory() as tmp:
         verify(parser.parse_args(), Path(tmp))

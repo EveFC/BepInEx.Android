@@ -13,12 +13,14 @@ from urllib.request import urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from bundle import HERE, compile_dex, publish_file, run
+from native_symbols import make_map, tool
 
 ROOT = HERE.parents[2]
 REVISION = "414c9de0c875b9ada0dcbf50f39ef770e3e7c7ce"
 REPO = "NextBep/BepInEx.Android.Launcher"
 DOTNET = "https://raw.githubusercontent.com/dotnet/runtime/v10.0.5"
 REBUILT = ("libdobby.so", "libcrypto.so", "libssl.so")
+LAUNCHER_LIBS = {"libmain.so": "main", "libnextbep.so": "nextbep"}
 
 
 def fetch(cache, name, url, expected):
@@ -37,7 +39,7 @@ def fetch(cache, name, url, expected):
     return path
 
 
-def build_launcher(args, work, output):
+def build_launcher(args, work, output, symbols):
     archive = fetch(args.cache, f"launcher-{REVISION}.zip", f"https://codeload.github.com/{REPO}/zip/{REVISION}",
                     "01a03168b4d0caab0ade2aad90e649363c4b14bb59925e54e7fd3234e8d99524")
     prefix = f"BepInEx.Android.Launcher-{REVISION}/app/src/main/"
@@ -65,15 +67,27 @@ def build_launcher(args, work, output):
         "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
     run("cmake", "--build", build, "--parallel", "4")
 
-    files = sorted(libs.glob("*.so")) + [build / "main/libmain.so", build / "nextbep/libnextbep.so"]
+    companions = {name: args.native / "symbols/arm64-v8a" / (name + ".debug") for name in REBUILT}
+    for name, folder in LAUNCHER_LIBS.items():
+        source = build / folder / name
+        companions[name] = work / (name + ".debug")
+        run(tool(args.ndk, "objcopy"), "--only-keep-debug", source, companions[name])
+        run(tool(args.ndk, "strip"), "--strip-unneeded", source, "-o", libs / name)
+
+    files = sorted(libs.glob("*.so"))
     run(sys.executable, HERE.parent / "verify-elf.py", *files)
     dex = compile_dex(work, args.sdk / "build-tools" / args.build_tools, args.sdk / "platforms/android-34/android.jar")
 
-    with ZipFile(output, "w", ZIP_DEFLATED) as out:
+    with ZipFile(output, "w", ZIP_DEFLATED) as out, ZipFile(symbols, "w", ZIP_DEFLATED) as debug_zip:
         out.writestr("classes.dex", dex)
         out.writestr("assets/bep-dotnet.zip", dotnet)
         for file in files:
             out.write(file, "lib/arm64-v8a/" + file.name)
+            if file.name in companions:
+                debug = companions[file.name]
+                debug_zip.write(debug, "arm64-v8a/" + debug.name)
+                out.writestr("assets/bep-symbols/" + file.name + ".map",
+                             make_map(args.ndk, file, debug), compresslevel=9)
 
         out.writestr("NOTICE.txt", f"Standalone adaptation of https://github.com/{REPO}/tree/{REVISION}\n"
                      "Includes the launcher's .NET runtime and a modified native bootstrap (see launcher.patch).\n")
@@ -152,10 +166,11 @@ def main():
     with tempfile.TemporaryDirectory(dir=args.dist) as tmp:
         work = Path(tmp)
         launcher = work / "BepInEx.Android.Launcher-arm64.zip"
+        symbols = work / "BepInEx.Android.Symbols-arm64.zip"
         tools = work / "BepInEx.Android.Tools.zip"
-        build_launcher(args, work, launcher)
+        build_launcher(args, work, launcher, symbols)
         build_tools(args, work, runtime, launcher, tools)
-        for archive in (launcher, tools):
+        for archive in (launcher, tools, symbols):
             with ZipFile(archive) as z:
                 if z.testzip() is not None:
                     raise ValueError(f"Invalid ZIP: {archive.name}")

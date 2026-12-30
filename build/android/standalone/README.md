@@ -8,12 +8,14 @@ builds are rejected.
 
 ## Use a release
 
-Download all three ZIPs and `SHA256SUMS.txt` from the same release. Keep
-the runtime and launcher ZIPs intact. The tools check their SHA-256 digests
-against the release they were built with. In a new directory, run
+Download `BepInEx.Android.zip`, `BepInEx.Android.Launcher-arm64.zip`,
+`BepInEx.Android.Tools.zip` and `SHA256SUMS.txt` from the same release.
+The separate `BepInEx.Android.Symbols-arm64.zip` is optional for debugging.
+Keep the runtime and launcher ZIPs intact. The tools check their SHA-256
+digests against the release they were built with. In a new directory, run
 
 ```bash
-sha256sum -c SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
 python -m zipfile -e BepInEx.Android.Tools.zip .
 python standalone.py --help
 ```
@@ -88,7 +90,7 @@ export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865"
 bash build/android/build-native.sh
 python build/android/standalone/build_release.py --sdk "$ANDROID_HOME" --ndk "$ANDROID_NDK_ROOT"
 python build/android/standalone/test_standalone.py
-python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME"
+python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME" --ndk "$ANDROID_NDK_ROOT"
 ```
 
 The build applies `launcher.patch` to pinned [NextBep launcher sources](https://github.com/NextBep/BepInEx.Android.Launcher/tree/414c9de0c875b9ada0dcbf50f39ef770e3e7c7ce).
@@ -96,7 +98,9 @@ It compiles the standalone driver and DEX, uses the launcher's bundled .NET
 runtime and substitutes rebuilt Dobby and OpenSSL libraries. The generator
 compiles against the exact DLLs in the runtime ZIP. The release smoke test
 uses a synthetic APK and placeholder interop to check packaging without game
-downloads. Test real interop with the game commands above.
+downloads. It verifies the stripped libraries against their separate debug
+files and compares offline report locations with LLVM. Test real interop
+with the game commands above.
 
 ## Legacy private APK conversion
 
@@ -164,10 +168,26 @@ other threads, registers and memory contents. If the trace is unavailable
 or unreadable, the report still includes the recorded exit reason and logs.
 
 Frame `#00` shows where the thread stopped. Check the following frames for
-callers, especially when the first frame is in a system library. Android
-may omit function names in stripped libraries. Use the library name, build
-ID and relative `pc` with matching unstripped binaries or debug symbols to
-resolve those frames. A crash in a game or plugin can also end the process.
+callers, especially when the first frame is in a system library. The APK
+contains compressed maps for the five libraries built from source
+(`libmain.so`, `libnextbep.so`, `libdobby.so`, `libcrypto.so` and `libssl.so`).
+When the library name and ELF build ID match, the launcher looks up the
+relative `pc` offline and adds the function, byte offset and source file
+and line where available. No symbols download is needed on the phone.
+If a map is missing or the build has changed, the report keeps Android's
+frame information. Game, Unity, prebuilt .NET and system libraries need
+their own symbols.
+
+For inline call details, extract `BepInEx.Android.Symbols-arm64.zip` from
+the same release on the same host that supplied the launcher. Compare the
+debug file's build ID with the frame's `BuildId` before using the NDK tools.
+For a `libnextbep.so` frame, replace `0x1234` with the frame's hexadecimal
+relative `pc` including the `0x` prefix.
+
+```bash
+llvm-readelf -n arm64-v8a/libnextbep.so.debug
+llvm-symbolizer --obj=arm64-v8a/libnextbep.so.debug --demangle --inlines 0x1234
+```
 
 Package a new APK with matching runtime, launcher and tools builds to add
 this feature. Existing installations cannot report earlier crashes.

@@ -74,4 +74,5 @@ runs:
       shell: bash
       run: |
         python build/android/standalone/test_standalone.py
-        python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME" --build-tools "$BUILD_TOOLS"
+        python build/android/standalone/verify_release.py --sdk "$ANDROID_HOME" \
+          --ndk "$ANDROID_NDK_ROOT" --build-tools "$BUILD_TOOLS"

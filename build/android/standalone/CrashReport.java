@@ -187,7 +187,7 @@ final class CrashReport {
                 // Keep the exit status and try every matching native record until we find the trace.
                 if (info.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) continue;
                 if (exit.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE) exit = info;
-                if (saveBacktrace(info, dir)) {
+                if (saveBacktrace(app, info, dir)) {
                     hasTrace = true;
                     break;
                 }
@@ -204,13 +204,13 @@ final class CrashReport {
             return reason;
         }
 
-        private static boolean saveBacktrace(ApplicationExitInfo info, File dir) {
+        private static boolean saveBacktrace(Context app, ApplicationExitInfo info, File dir) {
             // The system can evict the tombstone between opening the dialog and granting storage.
             File file = new File(dir, BACKTRACE);
             if (file.length() > 0) return true;
             try (InputStream in = info.getTraceInputStream()) {
                 if (in == null) return false;
-                String trace = NativeCrashTrace.parse(in, info.getPid());
+                String trace = NativeCrashTrace.parse(in, info.getPid(), app.getAssets()::open);
                 if (trace == null) return false;
                 Files.write(file.toPath(), trace.getBytes(StandardCharsets.UTF_8));
                 return true;

@@ -68,4 +68,5 @@ jobs:
           path: |
             bin/BepInEx.Android.Tools.zip
             bin/BepInEx.Android.Launcher-arm64.zip
+            bin/BepInEx.Android.Symbols-arm64.zip
           if-no-files-found: error
