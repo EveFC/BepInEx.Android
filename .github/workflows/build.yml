@@ -26,13 +26,14 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Cache NuGet packages
+      - name: Cache NuGet package archives
+        id: nuget
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build/android/ci/global.json', 'BepInEx.sln', '**/*.csproj', '**/*.props', '**/*.targets', '**/packages.lock.json', '**/nuget.config') }}
+          path: ${{ runner.temp }}/nuget-feed/*.nupkg
+          key: nuget-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build/android/ci/global.json', 'BepInEx.sln', '**/*.csproj', '**/*.props', '**/*.targets', '**/packages.lock.json', '**/nuget.config') }}
           restore-keys: |
-            nuget-${{ runner.os }}-${{ runner.arch }}-
+            nuget-archives-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Record the Il2CppInterop revision for version tags
         id: version
@@ -47,6 +48,22 @@ jobs:
 
       - name: Build and verify the Android runtime
         uses: ./build/android/ci/runtime
+        with:
+          nuget-feed: ${{ runner.temp }}/nuget-feed
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-packages
+          NUGET_XMLDOC_MODE: skip
+
+      - name: Collect restored NuGet archives
+        if: steps.nuget.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          # Only carry forward packages used by this build after a partial cache hit.
+          $feed = New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/nuget-feed"
+          Get-ChildItem -LiteralPath $feed -File -Filter '*.nupkg' | Remove-Item
+          $archives = Get-ChildItem -Path "$env:RUNNER_TEMP/nuget-packages/*/*/*.nupkg" -File
+          $archives | Copy-Item -Destination $feed
+          Write-Host "Collected $($archives.Count) NuGet archives."
 
       - uses: actions/upload-artifact@v6
         with:

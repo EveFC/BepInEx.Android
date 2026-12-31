@@ -5,6 +5,10 @@ inputs:
     description: Optional Zig download mirror
     required: false
     default: ''
+  nuget-feed:
+    description: Optional local feed of cached NuGet archives
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -22,6 +26,29 @@ runs:
       with:
         version: '0.14.1'
         mirror: ${{ inputs.mirror }}
+
+    - name: Restore cached NuGet archives
+      if: inputs.nuget-feed != ''
+      shell: pwsh
+      env:
+        NUGET_FEED: ${{ inputs.nuget-feed }}
+      run: |
+        $archives = @(Get-ChildItem -Path "$env:NUGET_FEED/*.nupkg" -File -ErrorAction SilentlyContinue)
+        if (!$archives.Count) {
+          Write-Host "No cached archives. The build will use the configured feeds."
+          return
+        }
+
+        # Use one local source for this pass, including projects with their own source mappings.
+        # The normal build still runs restore with the original configuration and audits.
+        Write-Host "Restoring from $($archives.Count) cached NuGet archives."
+        # A partial hit can report missing packages for every dependent project.
+        dotnet restore BepInEx.sln -p:Configuration=Release_Unity --configfile nuget.config --source "$env:NUGET_FEED" -v:quiet > $null
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host "Cache restore incomplete. The build will retry with the configured feeds."
+          exit 0
+        }
+        Write-Host "Cached NuGet restore complete."
 
     - name: Build the Unity solution
       shell: pwsh
