@@ -91,7 +91,7 @@ jobs:
       - name: Check out the publisher from the pinned Il2CppInterop revision
         uses: actions/checkout@v6
         with:
-          repository: BepInEx/Il2CppInterop
+          repository: EveFC/Il2CppInterop
           ref: ${{ needs.build.outputs.interop_sha }}
           persist-credentials: false
           sparse-checkout: .github/scripts
