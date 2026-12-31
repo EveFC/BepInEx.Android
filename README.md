@@ -1,21 +1,13 @@
-# BepInEx.Android
+# BepInEx on Android
 
-Fork of [BepInEx](https://github.com/BepInEx/BepInEx) customized for running on Android IL2CPP games via the NextBep launcher.
+Fork of [NextBep](https://github.com/NextBep/BepInEx.Android)
 
-This fork adapts the upstream BepInEx 6.0.0 preloader chain for Android: environment variable discovery, CoreCLR bootstrap via `coreclr_create_delegate`, and native interop through libfusion.so.
-
-## Changes from upstream
-
-- `NextCoreEntrypoint.Start()` as entry point (called from native via delegate)
-- Environment variable based path discovery (`NEXT_*` vars set by libfusion)
-- `NextInterop.cs` for P/Invoke back to native (logging, hook management)
-- `Il2CppInteropManager` adapted for Android library loading
-- Branding: `FUSION` renamed to `NEXT`, assembly names updated
+It mainly focuses on [IMYS](https://github.com/IrisMystery/IMYSHook-frida) and [TSK](https://github.com/TSKModding/TSKHook-frida), but you can try it with your favourite game!
 
 ## Standalone ARM64 APKs
 
 Use the [standalone tools](build/android/standalone/README.md) to generate
-IL2CPP interop and package an original IMYS or TSK APK with optional BepInEx
+IL2CPP interop and package an Android IL2CPP games with optional BepInEx
 plugins. Download the three packaging ZIPs and `SHA256SUMS.txt` from the same release.
 Extract only `BepInEx.Android.Tools.zip` alongside the managed
 `BepInEx.Android.zip` and `BepInEx.Android.Launcher-arm64.zip`. Run
